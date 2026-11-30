@@ -1,6 +1,6 @@
 # Data Ingestion and Export Pipelines Reference
 
-This document provides a complete technical analysis of the data ingestion engines ([importer.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py), [import_phc_data.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/import_phc_data.py)) and the Excel/CSV reporting export engine ([analytics/export.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/export.py)).
+This document provides a complete technical analysis of the data ingestion engines ([importer.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py), [import_phc_data.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/import_phc_data.py)) and the Excel/CSV reporting export engine ([analytics/export.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/export.py)).
 
 ---
 
@@ -11,7 +11,7 @@ Hospital data originates from Philippine Heart Center (PHC) Time and Motion Anal
 - **Parsing Engines:** Modern `.xlsx` files are parsed with `openpyxl` (`openpyxl>=3.1.2`), while legacy `.xls` binary workbooks require `xlrd` (`xlrd>=2.0.1`). Both dependencies are declared in `requirements.txt`.
 
 ### 1.1 Sheet Scanning and Layout Detection
-In [importer.py:L148-L220](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py#L148-L220) and [import_phc_data.py:L37-L89](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/import_phc_data.py#L37-L89):
+In [importer.py:L165-L236](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L165-L236) and [import_phc_data.py:L35-L86](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/import_phc_data.py#L35-L86):
 
 1. **Date Label Detection:**
    - Scans the first 10 rows of the sheet searching for the substring `"Date:"` (case-insensitive).
@@ -39,7 +39,7 @@ In [importer.py:L148-L220](file:///home/jensen/Github-Repositories/Heart_Check_P
 
 ## 2. Multi-Source Sheet Date Reconciliation Engine
 
-Implemented in `resolve_phc_sheet_date(raw_cell_val, sheet_name: str, filename: str = "") -> str | None` in [importer.py:L79-L146](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py#L79-L146).
+Implemented in `resolve_phc_sheet_date(raw_cell_val, sheet_name: str, filename: str = "") -> str | None` in [importer.py:L96-L162](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L96-L162).
 
 ### 2.1 The Clinical Data Problem
 In hospital administration, nurses and records staff frequently set up new daily tracking sheets by duplicating an existing sheet tab. When doing so, staff often update the sheet tab name (e.g. from `12-15` to `1-15`) but neglect to update the internal `"Date:"` cell. For example, in `2024_JAN.xls`, sheet tab `1-15` contained the stale Excel serial date `45275.0` (`2023-12-15`) copied over from December 2023. Additionally, manual typists frequently introduce clerical errors (e.g., typing `1010/2024` instead of `10/10/2024`).
@@ -68,7 +68,7 @@ In hospital administration, nurses and records staff frequently set up new daily
 
 ## 3. AM/PM Heuristic Correction Engine
 
-Implemented in `_fix_time_heuristic(t)` in [importer.py:L42-L76](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py#L42-L76) and [import_phc_data.py:L117-L134](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/import_phc_data.py#L117-L134).
+Implemented in `_fix_time_heuristic(t)` in [importer.py:L59-L93](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L59-L93) and `fix_am_pm(t)` in [import_phc_data.py:L115-L132](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/import_phc_data.py#L115-L132).
 
 ### 3.1 Clinical Justification
 PHC Out-Patient Division (OPD) doctor consultations operate predominantly during afternoon clinic hours (1:00 PM to 6:00 PM). However, nurses and staff frequently record times using 12-hour notation without an explicit "PM" marker in Excel cells (e.g., entering `2:30` which Excel parses as `02:30:00 AM`).
@@ -88,7 +88,7 @@ Simultaneously, outpatients begin arriving at the clinic early in the morning fo
 
 ## 4. Standard Tabular Dataset Import (CSV and Excel)
 
-Implemented in `process_tabular_dataset(...)` in [importer.py:L320-L454](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py#L320-L454).
+Implemented in `process_tabular_dataset(...)` in [importer.py:L337-L476](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L337-L476).
 
 ### 4.1 Flexible Column Name Normalization
 To accommodate external hospital exports and thesis research CSVs, column headers are case-insensitively mapped using an alias lookup table:
@@ -106,12 +106,12 @@ To accommodate external hospital exports and thesis research CSVs, column header
 | `carryout_start` | `carryout_start` | Optional. |
 | `carryout_end` | `carryout_end`, `carry_out_completed` | Optional. |
 | `cubicleNum` | `cubicle`, `cubiclenum` | Nullable. |
-| `phoneNum` | `phone`, `phonenum` | Nullable. |
+| `phoneNum` | `phone`, `phonenum` | **RA 10173 Scrubbing ([importer.py:L433-L437](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L433-L437)):** Plaintext phone numbers are stripped to `None`. Only values already encrypted with AES-256-GCM (`enc:v1:...`) are retained. |
 
 ### 4.2 Timezone Normalization
 - If timestamps are timezone-naive: Localized to `Asia/Manila` (`UTC+8`) and then converted to `UTC`.
 - If timestamps are already timezone-aware: Directly converted to `UTC`.
-- Exported records store ISO 8601 strings with explicit UTC timezone offsets (`YYYY-MM-DDTHH:MM:SS+00:00`).
+- Exported records store ISO 8601 strings formatted via `strftime("%Y-%m-%dT%H:%M:%S%z")` with explicit UTC offset `+0000` (e.g., `YYYY-MM-DDTHH:MM:SS+0000`).
 
 ---
 
@@ -119,7 +119,7 @@ To accommodate external hospital exports and thesis research CSVs, column header
 
 ### 5.1 Validation Rules
 - **PHC Workbooks:** Requires all four primary milestones: `reg_start`, `reg_end`, `consult_start`, `consult_end`.
-  - Rows missing any of these four timestamps are filtered out and written to a dropped-records CSV audit log (e.g. `dropped_rows_2024_NOV.csv`).
+  - Rows missing any of these four timestamps are dropped. The standalone CLI script (`import_phc_data.py`) writes dropped rows to a local CSV audit file (`dropped_rows_<label>.csv`); the FastAPI upload engine (`importer.py`) does not write local files and instead returns `dropped_records` in the response metadata.
   - `carryout_end` is optional. Patients without carryout orders are kept.
   - Where `carryout_end` is present, `carryout_start` is set to `consult_end`.
 - **Tabular Datasets:** Requires valid `created_at` timestamp.
@@ -127,8 +127,8 @@ To accommodate external hospital exports and thesis research CSVs, column header
 ### 5.2 Schema Columns Added on Ingestion
 Every imported record written to Supabase `patients` table includes:
 - `created_at`: Set to `kiosk_time` or `reg_start`.
-- `patientNum`: Extracted hospital number or imported ticket.
-- `phoneNum`: `None` (for historical data).
+- `patientNum`: Inserted by the FastAPI upload engine (`importer.py`); intentionally **excluded** from the Supabase insert payload by the standalone CLI batch script (`import_phc_data.py`, which keeps it only in the intermediate DataFrame for reference).
+- `phoneNum`: `None` for PHC workbooks; for tabular imports, plaintext numbers are scrubbed to `None` unless already AES-256-GCM encrypted (`enc:v1:...`).
 - `service`: `"Consultation"` (or mapped service).
 - `cubicleNum`: `None` (historical tracking sheets do not record physical cubicle IDs).
 - `status`: `"Done"`.
@@ -136,17 +136,17 @@ Every imported record written to Supabase `patients` table includes:
 - `is_historical`: Boolean flag (`True` for imported files).
 
 ### 5.3 Batch Insert Operation
-Implemented in `insert_records_batch(records, batch_size=500)` in [importer.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py) and `insert_in_batches` in [import_phc_data.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/import_phc_data.py):
-- Dispatches batch insertions directly to the Supabase PostgREST endpoint (`/rest/v1/patients`) using `httpx`.
-- Chunks records into slices of `batch_size` (default 500) with `Prefer: return=minimal`.
+Implemented in `insert_records_batch(records, batch_size=500)` in [importer.py:L507-L555](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py#L507-L555) and `insert_in_batches` in [import_phc_data.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/import_phc_data.py):
+- Dispatches batch insertions directly to the Supabase PostgREST endpoint (`/rest/v1/patients`) using `httpx.Client(timeout=60.0)`.
+- Chunks records into slices of `batch_size` (default `500`) with `Prefer: return=minimal`.
 - Supports both legacy 3-part JWT keys and modern secret keys (`sb_secret_*`) without failing client-side regex validations.
-- Halts on error and reports exact batch index and HTTP/database error message.
+- Halts on error: logs exact batch indices and raw PostgREST error payloads server-side while returning **sanitized** error messages to API callers (`"Database insertion failed with status code <status>."` or `"Database communication failure during batch insertion."`).
 
 ---
 
 ## 6. Official PHC Time and Motion Analysis Excel Export
 
-Located in [analytics/export.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/export.py).
+Located in [analytics/export.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/export.py).
 
 The function `build_phc_workbook(df: pd.DataFrame, clinic_label: str = "OPD") -> BytesIO` produces an authentic multi-sheet `.xlsx` workbook using `openpyxl`.
 
@@ -160,7 +160,7 @@ The function `build_phc_workbook(df: pd.DataFrame, clinic_label: str = "OPD") ->
 - **Security Rationale:** Live patients querying queue status via anonymous keys must never have hospital patient IDs exposed in downloadable public bundles. To maintain zero data leaks, the export only includes queuing timestamps and elapsed durations.
 
 ### 6.3 Column Headers and Layout
-Row 9-10 contains a two-line navy blue header (`#1F4E78` fill, bold white text, thin grey border `#B7B7B7`):
+`export.py` writes the two-line wrapped navy blue header (`f"{line1}\n{line2}"`, `#1F4E78` fill, bold white text, thin grey border `#B7B7B7`, row height `30`) into **Row 9** (`header_row1 = 9`), leaves **Row 10** (`header_row2 = 10`) empty as a spacer, freezes panes at `A11`, and begins writing patient data rows at **Row 11**:
 
 | Column | Header Line 1 | Header Line 2 | Metric Description | Value Formatting |
 |---|---|---|---|---|

@@ -17,12 +17,12 @@ Complete, beginner-friendly walkthrough to deploy Heart Check PHC to the public 
 
 ### 1. Create a Free Account on Render
 1. Go to [render.com](https://render.com) and click **Get Started** or **Sign Up**.
-2. Sign up using **GitHub** (the same account where your `Heart_Check_PHC` repository is stored).
+2. Sign up using **GitHub** (the same account where your `heart-check-phc` repository is stored).
 
 ### 2. Create a New Web Service
 1. In your Render Dashboard, click **New +** (top right) -> select **Web Service**.
 2. Choose **Build and deploy from a Git repository** -> click **Next**.
-3. Under "Connect a repository", find **Heart_Check_PHC** and click **Connect**.
+3. Under "Connect a repository", find **heart-check-phc** and click **Connect**.
 
 ### 3. Configure the Service Settings
 Fill in the deployment form with the following exact settings:
@@ -43,7 +43,9 @@ Scroll down to the **Environment Variables** section and click **Add Environment
 | :--- | :--- |
 | `NEXT_PUBLIC_SUPABASE_URL` | *(Your Supabase project URL from `.env.local`, e.g. `https://xxxx.supabase.co`)* |
 | `SUPABASE_SERVICE_ROLE_KEY` | *(Your Supabase Service Role Key from `.env.local`)* |
-| `ALLOWED_ORIGINS` | `*` |
+| `ALLOWED_ORIGINS` | `https://heart-check-phc.vercel.app,https://localhost,http://localhost:3000` |
+
+> **Important CORS Note:** Do **not** set `ALLOWED_ORIGINS=*`. Because FastAPI's `CORSMiddleware` is configured with `allow_credentials=True` to accept session cookies and Authorization headers, browsers reject wildcard `*` origins. Always list explicit comma-separated origins (including your production Vercel URL and any local origins).
 
 ### 5. Deploy
 1. Click **Create Web Service** at the bottom of the page.
@@ -73,19 +75,23 @@ Render free instances go to sleep after 15 minutes of inactivity. To prevent any
 
 ### 2. Import Your Project
 1. In your Vercel Dashboard, click **Add New...** -> **Project**.
-2. Under "Import Git Repository", find `Heart_Check_PHC` and click **Import**.
+2. Under "Import Git Repository", find `heart-check-phc` and click **Import**.
 3. Keep the default settings (**Framework Preset:** Next.js, **Root Directory:** `./`).
 
 ### 3. Add Environment Variables
-Expand **Environment Variables** and add these 5 keys:
+Expand **Environment Variables** and add these required keys:
 
 | Variable Name | Value | Description |
 | :--- | :--- | :--- |
-| `INTERNAL_API_URL` | `https://heart-check-backend-xxxx.onrender.com` | Your Render backend URL from Part 1 |
+| `INTERNAL_API_URL` | `https://heart-check-backend-xxxx.onrender.com` | Your Render backend URL from Part 1 (no trailing slash) |
+| `NEXT_PUBLIC_SITE_URL` | `https://heart-check-phc.vercel.app` | Canonical public site URL for redirects and auth callbacks |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://xxxx.supabase.co` | Your Supabase Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `eyJhb...` | Your Supabase Anon Key |
-| `SUPABASE_SERVICE_ROLE_KEY` | `eyJhb...` | Your Supabase Service Role Key |
-| `DEEPGRAM_API_KEY` | `ce6a59e681fce9f58c81a4955776e47ab2f6a44e` | Voice synthesis key for TV callouts |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `your_supabase_anon_key_here` | Your Supabase Anon Key |
+| `SUPABASE_SERVICE_ROLE_KEY` | `your_supabase_service_role_key_here` | Your Supabase Service Role Key (server-side only) |
+| `PHONE_ENCRYPTION_SECRET` | `your_64_hex_char_aes256_secret_here` | AES-256-GCM secret key required for RA 10173 patient phone encryption |
+| `DEEPGRAM_API_KEY` | `your_deepgram_api_key_here` | Voice synthesis key for TV callouts (`/api/tts`) |
+| `UNISMS_API_KEY` | `your_unisms_api_key_here` | UniSMS API key for outbound patient queue SMS notifications |
+| `UNISMS_SENDER_ID` | `your_unisms_sender_id_here` | Approved UniSMS sender ID for outbound SMS alerts |
 
 4. Click **Deploy**.
 
@@ -116,4 +122,4 @@ Because the site is deployed to the internet, physical printing is handled direc
 1. **Panelist Access:** Give panel members the URL (`https://heart-check-phc.vercel.app`) or display a QR code on screen. They can access the site from their phones or laptops.
 2. **Kiosk & Printer:** Keep the presenter laptop open to `/kiosk` with the USB printer connected. Tickets created on that screen print physically to the receipt printer.
 3. **Queue TV Displays:** Open `/monitor/registration` or `/monitor/custom` on a second screen or projector.
-4. **Analytics & Machine Learning:** Open `/dashboard/analytics`. Charts and forecasts load seamlessly from your Render backend.
+4. **Analytics & Machine Learning:** Open `/dashboard/pages/analytics`. Charts and forecasts load seamlessly from your Render backend.

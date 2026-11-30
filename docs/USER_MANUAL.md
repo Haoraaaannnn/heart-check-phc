@@ -4,7 +4,8 @@
 **Target Facility:** Philippine Heart Center (PHC) — Outpatient Department (OPD)  
 **Academic Institution:** STI College Caloocan — Department of Computer Studies  
 **Document Type:** Capstone Thesis Appendix — Operational User Manual  
-**Document Version:** 2.2.0  
+**Document Version:** 2.3.0  
+**Last Updated:** 2026-11-30  
 **Effective Academic Year:** 2026–2027  
 
 ---
@@ -19,7 +20,7 @@ This manual provides instructions for operating the **Heart Check PHC** queue ma
 2. [Part 2: Public Waiting Room Television Monitor](#part-2-public-waiting-room-television-monitor)
 3. [Part 3: Staff Login and Workstation Setup](#part-3-staff-login-and-workstation-setup)
 4. [Part 4: Triage and Registration Transfer Desk](#part-4-triage-and-registration-transfer-desk)
-5. [Part 5: Clinical Nurse and Doctor Consultation Station](#part-5-clinical-nurse-and-doctor-consultation-station)
+5. [Part 5: Doctors Station (Clinical Nurse and Doctor Consultation Station)](#part-5-doctors-station-clinical-nurse-and-doctor-consultation-station)
 6. [Part 6: Administrative and Analytics Dashboard](#part-6-administrative-and-analytics-dashboard)
 7. [Part 7: SuperAdmin Management Portal](#part-7-superadmin-management-portal)
 8. [Part 8: Troubleshooting and Frequently Asked Questions](#part-8-troubleshooting-and-frequently-asked-questions)
@@ -37,7 +38,7 @@ This manual provides instructions for operating the **Heart Check PHC** queue ma
 
 [Image: Screenshot of the Kiosk Welcome and Idle Slideshow Screen with the 'Pindutin ang Screen Upang Magsimula / Tap Screen to Start' prompt]
 
-When the kiosk is idle, it displays institutional health advisories and announcements.
+When the kiosk is idle, it displays institutional health advisories and announcements (navigating to `/kiosk` automatically redirects to `/kiosk/slideshow`).
 
 1. Approach the kiosk terminal located at the entrance of the Outpatient Department.
 2. Tap anywhere on the screen to begin.
@@ -145,11 +146,11 @@ The thermal receipt printer dispenses your official queue credential.
    - **Service & Category:** The clinical department you selected.
    - **Destination:** Initial station where you must report (**Registration Counter 1–5** for new patients, or **Waiting Area / Cubicle** for returning patients).
    - **Estimated Wait Time:** Approximate waiting duration in minutes.
-3. Proceed to your indicated waiting area. The kiosk resets automatically after 5 seconds.
+3. Proceed to your indicated waiting area. The kiosk resets automatically after 10 seconds.
 
-[Image: Screenshot of the On-Screen Ticket Fallback Display showing the large ticket code and camera photo instruction]
+[Image: Screenshot of the On-Screen Ticket Notice Modal showing the hardware printer notice and camera photo instruction]
 
-*Note on Printer Maintenance: If the printer is out of paper or offline, the kiosk automatically displays the On-Screen Ticket Fallback screen shown above. Take a photo of the screen with your smartphone camera and proceed to the waiting area.*
+*Note on Printer Maintenance: If the printer is out of paper, jammed, cover-open, or offline, the kiosk keeps your digital ticket visible on screen and opens a notice modal (`QueuePrintNoticeModal`) with a 10-second auto-close countdown. Dismiss the notice if needed, take a photo of the digital ticket with your smartphone camera, and proceed to the waiting area.*
 
 ---
 
@@ -191,13 +192,13 @@ Clinic staff configure each television monitor to display the correct department
 
 ### 2.2 Audio Chime Activation (Start Screen)
 
-[Image: Screenshot of the TV Start Screen showing the prompt: 'Click Anywhere to Initialize Audio Chimes']
+[Image: Screenshot of the TV Start Screen showing the service monitor title and the 'Start Monitor' button]
 
 Web browsers block automatic sound until an initial user interaction occurs.
 
-1. When the monitor page loads, a prompt appears: **"Click Anywhere to Initialize Audio Chimes"**.
-2. Using the TV remote control (air-mouse mode) or a wireless mouse, click once anywhere on the screen.
-3. The prompt closes. Audio announcements and attention chimes are now enabled for all subsequent patient calls.
+1. When the monitor page loads, a start screen appears with the service title and the **Start Monitor** button.
+2. Using the TV remote control (air-mouse mode) or a wireless mouse, click **Start Monitor**.
+3. The start screen closes, initializing the Web Audio context. Audio announcements and attention chimes are now enabled for all subsequent patient calls.
 
 ---
 
@@ -249,15 +250,15 @@ When clinical staff summon a ticket, the monitor alerts patients through synchro
 
 ### 3.1 Logging In to a Staff Workstation
 
-[Image: Screenshot of the Staff Login Portal showing the username field, password field with show password toggle, and the red Sign In button]
+[Image: Screenshot of the Staff Authentication Portal showing the Hospital Email Address field, password field with show password toggle, and the red Sign In to Workstation button]
 
-Staff members access the system using their assigned hospital credentials.
+Staff members access the system using their assigned hospital email credentials.
 
-1. Open Google Chrome or Microsoft Edge and navigate to `https://<hospital-host>/login`.
-2. Enter your assigned **Username** or **Email Address**.
+1. Open Google Chrome or Microsoft Edge and navigate to the institutional landing page (`https://<hospital-host>/`), then click **Staff Login** in the page footer (or open `https://<hospital-host>/login` directly).
+2. Enter your assigned **Hospital Email Address** (e.g., `staff.name@phc.gov.ph`).
 3. Enter your **Password**. Click the eye icon to verify what you typed.
-4. Click **Sign In (Mag-login)**.
-5. Upon verification, the system opens the Screen Display Selector.
+4. Click **Sign In to Workstation**.
+5. Upon verification, the system opens the Screen Display Selector (`/select-screen`). If your account requires a first-time password reset (`must_change_password`), you are redirected automatically to `/select-screen?changePassword=required`.
 
 ---
 
@@ -276,13 +277,13 @@ New accounts issued with temporary credentials must set a private password befor
 
 ### 3.3 Selecting Your Workstation Mode
 
-[Image: Screenshot of the Screen Display Selector interface displaying cards for Patient Transfer, Nurse Station, Analytics Dashboard, and SuperAdmin]
+[Image: Screenshot of the Screen Display Selector interface displaying cards for Patient Transfer, Doctors Station, Analytics Dashboard, and SuperAdmin]
 
-The Screen Display Selector binds your computer to your specific role or desk for the day.
+The Screen Display Selector (`/select-screen`) binds your computer to your specific role or desk for the day, displaying only the workstations authorized for your role and per-account `allowed_workstations` permissions.
 
 1. Review the available workstation options:
    - **Patient Transfer Desk (`/transfer`):** For triage coordinators and registration clerks.
-   - **Nurse Station (`/nurse`):** For cubicle nurses and attending physicians.
+   - **Doctors Station (`/nurse`):** For cubicle nurses and attending physicians.
    - **Analytics Dashboard (`/dashboard`):** For clinic supervisors and medical directors.
    - **SuperAdmin Portal (`/superadmin`):** For IT systems officers.
 2. Click the card matching your operational assignment.
@@ -297,19 +298,19 @@ The Screen Display Selector binds your computer to your specific role or desk fo
 
 ---
 
-### 4.1 Claiming a Counter Window and Managing Breaks
+### 4.1 Claiming a Counter Window and Managing Station Breaks
 
 [Image: Screenshot of the Counter Claiming Modal Dialog showing counter selection buttons and service lane checkboxes]
 
 Registration clerks must claim their physical window to receive incoming patient routing.
 
 1. Upon opening the Transfer Desk, verify your counter in the top bar.
-2. To change assignments, click **Change Desk Setup** and select your window (Counters 1 through 5).
+2. To change assignments, click **Change Desk Setup** and select your window (Counters 1 through 5). Live counter occupancy is checked via `/api/workstation/occupied-counters` to prevent conflicting desk claims.
 3. Check the service categories your window processes today, then click **Save Desk Setup**.
-4. **Taking a Break:**
-   - Click **Take a Break** when leaving your desk for lunch or shift relief.
-   - Your station status toggles to *On Break*, pausing automated patient routing to your counter.
-   - Upon returning, click **Resume Station** to re-enter active rotation.
+4. **Station Break Controls (`/api/station-breaks`):**
+   - Use the **Station Break** toggle button (`StationBreakButton`) when stepping away for lunch or shift relief.
+   - Placing your counter *On Break* sets `counters.on_break = true`, excluding your window from automated routing, public monitors, and ticket rotations while enforcing database ownership guards.
+   - Upon returning, toggle off the break to resume active intake.
 
 ---
 
@@ -376,26 +377,49 @@ When a summoned patient fails to appear at the desk, park their ticket without s
 2. The ticket moves into the **Idle Numbers** panel on the right, receives an incremented rotation count (e.g., *x1*), and enters a 5-minute cooldown.
 3. The main queue advances to the next waiting patient.
 4. **When the patient returns:** Locate their ticket in the Idle Numbers panel and click **Restore to Active Queue**. The ticket returns to the active queue with priority.
-5. **At clinic closing:** Click **Dismiss / Remove from Queue** on any remaining abandoned tickets to archive them as *Cancelled*.
+5. **At clinic closing:** Click **Dismiss / Remove from Queue** on any remaining abandoned tickets to archive them as *Removed*.
 
 ---
 
-## Part 5: Clinical Nurse and Doctor Consultation Station
+### 4.7 Advanced Transfer Desk Controls (Timer Pause, Cross-Counter Transfers, Auto-Sort, and Movement History)
 
-**Interface:** `/nurse` Workstation  
+The Transfer Desk provides operational controls for high-volume registration windows:
+
+1. **Counter Timer Pause / Resume (`counter_paused_at`):**
+   - When a patient at the front of a registration counter requires extra verification time, click **Pause Timer** on the active ticket.
+   - Pausing persists `patients.counter_paused_at` across all workstations and reloads, preventing automatic rotation timeouts from moving the ticket while staff finish intake.
+   - Click **Resume Timer** to restart the countdown when ready.
+2. **Cross-Counter Ticket Transfers (`/api/counter-transfer`):**
+   - To hand off an active registration ticket to another open desk, select the transfer-to-counter action on the ticket and choose an open, non-break destination counter staffed for the same service.
+   - The server executes `move_registration_ticket()`, verifying service eligibility and moving the ticket atomically without losing its queue record.
+3. **Auto-Sort Counters (`/api/workstation/auto-sort-counters`):**
+   - Use the **Auto-Sort Counters** control to automatically distribute unassigned waiting tickets across active, non-break counters matching each counter's service scope.
+4. **Patient Movement History Modal (`/api/patient-history`):**
+   - Click the **History** action on any ticket to open the read-only **Patient Movement History** modal.
+   - Review the immutable chronological audit trail of ticket creation, counter/cubicle handoffs, rotations, timer pauses/resumes, and monitor call announcements (attributed to the acting staff member and timestamped in Philippine Standard Time).
+
+---
+
+## Part 5: Doctors Station (Clinical Nurse and Doctor Consultation Station)
+
+**Interface:** `/nurse` Workstation (**Doctors Station**)  
 **Users:** Cubicle Staff Nurses, Clinic Aides, Attending Physicians  
 
 ---
 
-### 5.1 Setting Up Your Cubicle Station
+### 5.1 Setting Up Your Cubicle Station, Doctor Presence, and Cubicle Ownership
 
-[Image: Screenshot of the Nurse Station Selection Banner showing room selector, cubicle number, and attending doctor name]
+[Image: Screenshot of the Doctors Station Selection Banner showing room selector, cubicle number, and attending doctor name]
 
-1. Open `/nurse` on your cubicle computer.
-2. In the top banner, select your physical **Room Number** (e.g., *Room 101*) and **Cubicle Number** (e.g., *Cubicle 2*).
+1. Open **Doctors Station** (`/nurse`) on your cubicle computer.
+2. In the station header, select your physical **Room Number** (e.g., *Room 101*) and **Cubicle Number** (e.g., *Cubicle 2*).
 3. Confirm that the displayed **Attending Physician** matches the doctor on duty.
-4. Your screen will now filter to show only patients directed to your specific cubicle.  
-   *(Note: Head nurses can check "Show All Stations" to view all cubicles in the clinic at once).*
+4. Your screen filters to show only patients directed to your assigned cubicles (via `/api/nurse/patients`). Head nurses and administrators can toggle wider clinic visibility where authorized.
+5. **Doctor Online Presence (`doctor_presence.sql`, `/api/doctors/presence`):**
+   - When an account with the `doctor` role is signed into `/nurse`, the workstation maintains live presence heartbeats in `public.doctor_presence`.
+   - The Transfer Desk reads active doctor presence so registration staff know which physicians are currently online and available to receive consultations.
+6. **Doctor Cubicle Self-Assignment and Transfer-Lock Rules:**
+   - Signed-in doctors manage their own cubicle assignment from the **Doctors Station**; once a doctor is online and claiming a cubicle, Transfer Desk staff cannot overwrite or reassign that doctor's cubicle assignment from `/transfer` (Transfer-lock protection), preventing accidental mid-clinic physician swaps.
 
 ---
 
@@ -535,81 +559,92 @@ Follow this progression for every patient consultation:
 **Interface:** `/superadmin` Console  
 **Users:** Hospital IT Officers, MIS Systems Engineers, System Administrators  
 
+The SuperAdmin sidebar organizes administrative tools into four groups:
+- **Access & Identity:** `Staff Accounts`
+- **Clinical Infrastructure:** `Rooms & Cubicles`, `Counter Stations`
+- **Patient Touchscreen:** `Kiosk Services`, `Hardware & Terminals`
+- **System & Governance:** `Queue Automation`, `Administrator Security`
+
 ---
 
-### 7.1 Managing Staff User Accounts and Permissions
+### 7.1 Managing Staff Accounts and Permissions
 
-[Image: Screenshot of the SuperAdmin User Management Table with the 'Add New User' modal dialog open, showing role selection and room assignment checkboxes]
+[Image: Screenshot of the SuperAdmin Staff Accounts Table with the 'Add New Staff Account' modal dialog open, showing role selection and station assignment checkboxes]
 
-1. Navigate to `/superadmin` and select the **User Accounts** tab.
+1. Navigate to `/superadmin` and select **Staff Accounts** in the sidebar.
 2. Click **Add New User** in the upper-right toolbar.
-3. Fill in the user profile: Full Name, Email, Username, and Temporary Password.
-4. Select the user's role:
-   - `nurse`: Cubicle Kanban station and consultation callouts.
-   - `staff`: Front-desk registration and triage transfer desks.
-   - `admin`: Operational dashboard, reporting, and analytics.
-   - `superadmin`: Full system administration and configuration.
-5. Check the specific rooms and counters the user is permitted to manage.
-6. Click **Create User Account**.
-7. To edit or deactivate an account, locate the user in the table and click the edit (pencil) or deactivate (trash) icon.
+3. Fill in the user profile: Email Address, Username / Staff ID, and Temporary Password (minimum 8 characters).
+4. Select the user's system role from the six supported roles:
+   - `registration`: Front-desk registration and triage transfer desk (`/transfer`).
+   - `staff`: Triage, registration transfer desk (`/transfer`), and Doctors Station (`/nurse`) support.
+   - `nurse`: Doctors Station (`/nurse`) cubicle Kanban workflow, callouts, and Transfer support.
+   - `doctor`: Attending physician consultation cubicle management (`/nurse`), live doctor presence, and Transfer visibility.
+   - `admin`: Operational dashboard (`/dashboard`), reporting, analytics, and clinical oversight.
+   - `superadmin`: Full system administration, configuration, and security governance (`/superadmin`).
+5. Configure assigned services, consultation rooms, clinical cubicles, physical counters (1 to 5), and optional per-account workstation restrictions (`allowed_workstations`).
+6. Click **Create Account**.
+7. To edit or delete an account, locate the user in the table and click **Edit** or **Delete**.
 
 ---
 
-### 7.2 Configuring Services and Ticket Prefixes
+### 7.2 Configuring Kiosk Services and Ticket Prefixes
 
-[Image: Screenshot of the Service Configuration Modal showing fields for Filipino Title, English Subtitle, Queue Prefix letter, and feature toggle checkboxes]
+[Image: Screenshot of the Kiosk Service Configuration Modal showing fields for English/Filipino Labels, Queue Prefix, Digit Padding, and workflow capability toggles]
 
 1. Click **Kiosk Services** in the SuperAdmin sidebar.
-2. Click **Add New Service** (or click the edit icon on an existing service).
-3. Enter the display titles (e.g., Filipino: *Konsultasyon*, English: *General Consultation*).
-4. Set the **Queue Prefix Letter** (e.g., `C` for Consultation, `S` for Screening, `E` for ECG).
-5. Toggle clinical workflow features:
-   - Check **Requires Registration** if new patients must visit a registration counter first.
-   - Check **Has Subcategories** if age division (Adult vs. Pediatric) is required.
-   - Check **Doctor Selection** if patients may select specific physicians.
-   - Check **Monitor Broadcasting** to display this service on lobby TV screens.
-6. Click **Save Service Settings**. Kiosks update immediately.
+2. Click **Add New Service** (or click **Edit** on an existing service).
+3. Enter the bilingual display titles and descriptions (English and Filipino), eligible patient cohort (*New*, *Old*, or *Both*), display order, and Boxicon icon class.
+4. Set the **Queue Ticket Prefix** (e.g., `C` for Consultation, `S` for Screening, `E` for ECG) and **Queue Pad Length** (1 to 6 digits, default `3`).
+5. Toggle clinical workflow capabilities:
+   - **Requires Registration Desk** (`requires_registration`)
+   - **Prompt Subcategories (Adult vs Pedia)** (`has_subcategories`)
+   - **Requires Cubicle / Doctor Selection** (`requires_cubicle`)
+   - **Doctors Station Kanban Board** (`requires_nurse`)
+   - **Broadcast on Public TV Monitors** (`show_on_monitor`) and **TV Monitor Calling Layout Style** (*Cubicle* or *Table*)
+   - **Automated Transfer Queue Distribution** (`auto_assign`)
+6. Click **Save Service**. Kiosks update immediately.
 
 ---
 
-### 7.3 Mapping Rooms, Cubicles, and Counters
+### 7.3 Mapping Rooms, Cubicles, and Counter Stations
 
-[Image: Screenshot of the Physical Facilities Management screen showing the room list, cubicle numbers, and doctor assignment dropdowns]
+[Image: Screenshot of the Rooms & Cubicles and Counter Stations screens showing room lists, cubicle numbers, doctor assignments, and counter toggles]
 
-1. Click **Facilities & Cubicles** in the sidebar.
-2. **Add a Room:** Click **Add Room**, enter the room identifier (e.g., *Room 101*), and click save.
-3. **Add a Cubicle:** Select the room, click **Add Cubicle**, enter the cubicle number, and assign the attending doctor from the staff directory.
-4. **Configure Counters:** Switch to the **Counter Stations** tab and configure registration windows 1 through 5.
+1. Click **Rooms & Cubicles** in the sidebar to add consultation rooms, manage cubicle numbers, and link attending physicians from the doctor directory.
+2. Click **Counter Stations** in the sidebar to configure physical registration counters (Counters 1 through 5), counter labels, and active operational status.
 
 ---
 
-### 7.4 Pairing and Testing Thermal Receipt Printers
+### 7.4 Pairing and Testing Thermal Receipt Printers (`Hardware & Terminals`)
 
-[Image: Screenshot of the Hardware Printer Configuration card showing the 'Discover WebUSB Printer' button, IP address settings, and the 'Test Print Slip' button]
+[Image: Screenshot of the Hardware Thermal Receipt Printer configuration card showing WebUSB/Serial pairing buttons, LAN Port 9100 test controls, and the Linux one-time command helper]
 
-1. Go to the **Hardware & Terminals** section in SuperAdmin.
-2. **WebUSB Printers (Connected Directly to Kiosk):**
-   - Click **Discover WebUSB Printer**.
-   - Select your thermal printer from the browser popup (e.g., *Epson TM-T88*, *Xprinter 80mm*) and click **Connect**.
-3. **Network Printers (Connected via LAN Cable):**
-   - Enter the printer's static IP address (e.g., `192.168.1.150`) and raw port `9100`.
-4. **Verification:** Click **Test Print Slip** to confirm that the printer prints and cuts a test receipt.
+1. Click **Hardware & Terminals** in the SuperAdmin sidebar.
+2. **Direct USB / Serial Printers (Tier 1 — Connected Directly to Kiosk):**
+   - Click **Pair USB Printer** to authorize a WebUSB thermal printer from the browser picker, or **Pair Serial / COM Printer** for virtual COM / RS-232 thermal printers.
+   - Once connected, click **Test USB Print** to print a browser-direct test slip, or click **Test Server Node (/dev/usb/lp\*)** to test a local Linux USB device node attached to the server host.
+3. **Network / LAN Printers (Tier 2 — Port 9100):**
+   - Enter the printer's static IP address (e.g., `192.168.1.200`) in **Network Printer IP Address** and click **Save Local IP**.
+   - Click **Test Network Socket (Port 9100)** to dispatch a diagnostic test receipt over TCP port 9100.
+4. **Linux One-Time USB Permission Fix:**
+   - On Linux kiosks or workstations where the kernel `usblp` module blocks WebUSB, click **Copy 1-Time Command** in the Linux helper box and run it once in a terminal. This unloads and blacklists `usblp` (`/etc/modprobe.d/blacklist-usblp.conf`) and installs the `/etc/udev/rules.d/99-xprinter.rules` rule (`MODE="0666"`) so Chrome WebUSB works permanently across both localhost and cloud deployments.
 
 ---
 
-### 7.5 Global System Settings and API Keys
+### 7.5 Queue Automation and Administrator Security
 
-[Image: Screenshot of the Global System Settings form showing timeout sliders (45s warning, 15s countdown) and API key inputs for Deepgram TTS and UniSMS]
+[Image: Screenshot of the Queue Automation and Administrator Security panels showing rotation timeout, rotation limit, failed login policy, staff session timeout, and password update forms]
 
-1. Click **System Settings** in the SuperAdmin sidebar.
-2. Adjust system parameters:
-   - **Kiosk Inactivity Warning Delay:** Seconds before the warning chime sounds (default: `45`).
-   - **Kiosk Inactivity Countdown:** Duration of the countdown ring (default: `15`).
-   - **TV Calling Beacon Duration:** Seconds the TV station card flashes red (default: `15`).
-3. Enter API credentials:
-   - **Deepgram API Key:** For text-to-speech voice callouts.
-   - **UniSMS API Key:** For cellular text message notifications.
-4. Click **Commit Global Settings** to save.
+1. Click **Queue Automation** in the SuperAdmin sidebar to configure runtime queue automation parameters:
+   - **Auto-Rotation Timeout:** Duration in minutes (0.5-minute / 30-second increments) before an unserved patient automatically rotates back to the waiting queue.
+   - **Rotations Before Idle:** Whole-number maximum consecutive rotations before a stalled ticket transitions to Idle/No-Show handling.
+2. Click **Administrator Security** in the SuperAdmin sidebar to manage authentication policies and credentials:
+   - **Maximum Failed Login Attempts:** Consecutive incorrect password threshold before temporary lockout (default: `3`).
+   - **Account Lockout Duration:** Lockout duration in seconds after exceeding failed login attempts (default: `30`).
+   - **Staff Session Timeout:** Organization-wide cross-tab inactivity timeout in whole minutes from `5` to `720` (default: `20` minutes, persisted via `/api/auth/session-policy`). Working in any open staff tab keeps the shared session active.
+   - **Change Password:** Update the administrator password by verifying the current password and entering a new 8–64 character password (12+ recommended); other device sessions are signed out automatically.
+
+*Note: External API credentials such as Deepgram (`DEEPGRAM_API_KEY`) and UniSMS (`UNISMS_API_KEY`, `UNISMS_SENDER_ID`) are managed strictly in server environment variables rather than browser UI forms.*
 
 ---
 
@@ -627,9 +662,9 @@ Follow this progression for every patient consultation:
 ### 8.2 What to do if the Waiting Room TV has no sound
 - **Cause:** Browser audio autoplay was not initialized, or the TV volume is muted.
 - **Action:**
-  1. If the TV displays *"Click Anywhere to Initialize Audio Chimes"*, use the TV remote or wireless mouse to click once on the screen.
+  1. If the TV displays the monitor start screen, use the TV remote or wireless mouse to click **Start Monitor**.
   2. Ensure the TV volume is unmuted and set to at least 65%.
-  3. Test calling a patient from any nurse station to verify that the chime and voice announcement sound clearly.
+  3. Test calling a patient from any Doctors Station (`/nurse`) or Transfer Desk (`/transfer`) to verify that the chime and voice announcement sound clearly.
 
 ---
 
@@ -646,9 +681,9 @@ Follow this progression for every patient consultation:
 ### 8.4 How to reset a forgotten Staff Password
 - **Action:**
   1. An MIS officer logs into `/superadmin`.
-  2. Go to the **User Accounts** tab, locate the staff member, and click the key icon.
+  2. Go to **Staff Accounts**, locate the staff member, and click **Edit**.
   3. Enter a temporary password and save.
-  4. The staff member logs in with the temporary password and will be prompted to set a new private password immediately.
+  4. The staff member logs in with their **Hospital Email Address** and temporary password, and will be prompted to set a new private password immediately.
 
 ---
 

@@ -1,6 +1,6 @@
 # Heart Check PHC: A Kiosk-Based Queue Management and Analytics System — Database Schema Documentation
 
-**Last Updated:** 2026-10-21
+**Last Updated:** 2026-11-30
 
 ## Overview
 
@@ -18,11 +18,11 @@ PostgreSQL Row-Level Security (RLS) strictly enforces this separation using REST
 | :--- | :--- | :--- | :--- |
 | `id` | `int8` | Primary Identity | **The reliable patient identifier for analytics.** Always present for both live and historical rows. Auto-incrementing int8. |
 | `created_at` | `timestamptz` | NOT NULL | For imported rows, mapped from the Excel "Queuing Time" column during import. |
-| `phoneNum` | `int8` | Nullable | Patient contact phone number. Stored as integer or encrypted ciphertext (`enc:v1:...`). |
+| `phoneNum` | `text` | Nullable | Patient contact phone number. Stored as AES-256-GCM encrypted ciphertext (`enc:v1:<iv>:<tag>:<ciphertext>`); new writes are enforced by the `guard_encrypted_patient_phone()` trigger while legacy values remain readable. |
 | `service` | `varchar` | Nullable | Links to `services.label_en` (e.g. `Consultation`, `OPD Screening`, `ECG`). |
 | `patientNum` | `text` | Nullable | **Kiosk queue code (e.g. `C001`) — NOT a hospital record ID.** Only populated for live kiosk-created rows; historical imported rows leave this NULL. Do not use this as a patient identifier in analytics. |
 | `cubicleNum` | `text` | Nullable | Current assigned station or cubicle identifier (e.g. `1`, `Cubicle 2`). |
-| `status` | `text` | Nullable | Current operational queue state (`waiting`, `in-progress`, `Done`, `cancelled`). |
+| `status` | `text` | Nullable | Current operational queue state (`'Waiting'`, `'On Progress'`, `'Assigned'`, `'With Doctor'`, `'Carryout'`, `'Done'`, `'Idle'`, `'Removed'`). |
 | `updated_at` | `timestamptz` | Nullable | Last modification timestamp. |
 | `reg_start` | `timestamptz` | Nullable | Registration desk intake start time. NULL for services bypassing registration. |
 | `reg_end` | `timestamptz` | Nullable | Registration desk completion time. |
@@ -46,6 +46,8 @@ PostgreSQL Row-Level Security (RLS) strictly enforces this separation using REST
 | `idle_at` | `timestamptz` | Nullable | Timestamp when patient was moved to idle status (no-show / unassigned pool). |
 | `removed_at` | `timestamptz` | Nullable | Timestamp marking removal from active queue flow. |
 | `estimated_wait_minutes` | `int4` | Nullable | Computed estimated wait time in minutes generated at kiosk check-in. |
+| `counter_paused_at` | `timestamptz` | Nullable, default `NULL` | Freezes the active registration counter timer across workstations and reloads until resumed (`docs/migrations/counter_pause.sql`). |
+| `rotation_shift_started_at` | `timestamptz` | Nullable | Tracks the active Manila shift window (`00:00–13:00` or `13:00–24:00`) for queue rotation counting (`docs/migrations/shift_queue_rotation.sql`). |
 
 ### Key Gotcha: `patientNum` vs `id`
 
@@ -55,13 +57,32 @@ PostgreSQL Row-Level Security (RLS) strictly enforces this separation using REST
 
 ### Kiosk Intake Architecture: `create_patient` Stored Procedure
 
-Public kiosk terminals running on unauthenticated hardware do not execute direct table `INSERT` queries on `patients`. Instead, the kiosk invokes the `create_patient` PostgreSQL stored procedure via Supabase RPC (`SECURITY DEFINER`). This stored procedure:
-1. Validates input parameters (`p_service`, `p_subcategory`, `p_preferred_cubicles`, `p_phone`).
-2. Calculates the next sequential queue code with the appropriate service prefix.
-3. Inserts the new record with `is_historical = false`.
-4. Returns the assigned queue code and initial queue position to the kiosk client.
+Public kiosk terminals running on unauthenticated hardware do not execute direct table `INSERT` queries on `patients`. Instead, the kiosk invokes the `create_patient` PostgreSQL stored procedure via Supabase RPC (`SECURITY DEFINER`):
+
+```sql
+public.create_patient(
+  p_service text,
+  p_subcategory text,
+  p_preferred_cubicles text[],
+  p_prefix text,
+  p_group_by_subcategory boolean,
+  p_phone text DEFAULT NULL
+) RETURNS TABLE(id bigint, "patientNum" text, queue_position integer)
+```
+
+This stored procedure:
+1. Acquires a transaction advisory lock (`pg_advisory_xact_lock`) and validates all six input parameters (`p_service`, `p_subcategory`, `p_preferred_cubicles`, `p_prefix`, `p_group_by_subcategory`, `p_phone`).
+2. Looks up `services.queue_pad_length` (defaulting to `3`) and calculates the next sequential queue code for the current Manila day using the full `p_prefix` offset and optional subcategory grouping (`p_group_by_subcategory`).
+3. Inserts the new live record (`is_historical = false`, initial status `'On Progress'`, `phoneNum` storing encrypted `enc:v1:...` text or NULL).
+4. Returns the assigned `id`, `patientNum`, and `queue_position` to the kiosk client.
 
 Direct `INSERT` statements on `patients` are restricted by RLS to authenticated `is_admin_or_superadmin()` and `is_registration_staff()`.
+
+### `patients` Table Triggers
+
+- **`guard_encrypted_patient_phone`** (`BEFORE INSERT OR UPDATE OF "phoneNum"`): Enforces that any newly inserted or modified non-empty `phoneNum` matches the AES-256-GCM format `^enc:v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]{22,26}$`, rejecting plaintext contacts while leaving unchanged legacy/historical rows intact (`docs/migrations/repair_encrypted_phone_storage.sql`).
+- **`guard_station_break_assignment`** (`BEFORE INSERT OR UPDATE OF counter, "cubicleNum", status, rotation_count`): Uses `FOR SHARE` row locks on `counters` and `cubicle` to serialize assignments and rotations against `on_break` toggles, preventing new assignments or rotations onto stations that are on break or inactive while clearing `counter` on newly inserted tickets when no intake counter is open (`docs/migrations/station_breaks.sql`).
+- **`capture_patient_movement`** (`AFTER INSERT OR UPDATE OR DELETE`): Records immutable operational state snapshots into `public.patient_movement_history` for live (`is_historical = false`) tickets, classifying `created`, `movement`, `rotation`, `pause`, `resume`, and `deleted` events (`docs/migrations/patient_movement_history.sql`).
 
 ---
 
@@ -96,7 +117,7 @@ Direct `INSERT` statements on `patients` are restricted by RLS to authenticated 
 
 ## Table: `users`
 
-Stores nurse, staff, administrator, and superadmin accounts.
+Stores superadmin, admin, nurse, staff, doctor, and registration accounts.
 
 | Column | Type | Constraints | Notes |
 | :--- | :--- | :--- | :--- |
@@ -104,7 +125,7 @@ Stores nurse, staff, administrator, and superadmin accounts.
 | `created_at` | `timestamptz` | NOT NULL | Account creation timestamp. |
 | `username` | `text` | Unique, NOT NULL | Account username. |
 | `email` | `text` | Unique, NOT NULL | Staff email address. |
-| `role` | `text` | NOT NULL | Role tier: `superadmin`, `admin`, `nurse`, `staff`. |
+| `role` | `text` | NOT NULL | Role tier: `superadmin`, `admin`, `nurse`, `staff`, `doctor`, `registration`. |
 | `auth_id` | `uuid` | Unique, NOT NULL | **Foreign key linking to `auth.users.id`.** Used for all RLS joins via `auth.uid()`. |
 | `assigned_room` | `int4` | Nullable | Primary physical triage or consultation room assignment. |
 
@@ -128,11 +149,13 @@ Stores clinical stations and cubicle rooms within the OPD clinic.
 | `room` | `int4` | Nullable | Physical room number. |
 | `subcategory` | `text` | Nullable | Departmental sub-queue classification. |
 | `doctorId` | `uuid` | Nullable | Foreign key linking to `doctors.id`. |
+| `on_break` | `boolean` | NOT NULL, default `false` | Staff break toggle excluding the cubicle from assignments and public monitors (`docs/migrations/station_breaks.sql`). |
 
-**RLS Enforcement:**
+**RLS & Trigger Enforcement:**
 - `Allow public read access`: Readable by anon and authenticated users for queue displays and station status.
 - `cubicle_update_doctor_assignment`: Doctor assignment updates restricted to registration staff (`is_registration_staff()`) or administrative managers (`is_admin_or_superadmin()`).
 - `INSERT` and `DELETE` have no public or staff policies, meaning they are blocked by default under RLS and reserved for service-role administrative operations.
+- Trigger **`guard_staff_station_break`** (`BEFORE UPDATE OF on_break`): Verifies station ownership (`user_cubicles`, `user_rooms`, or `doctors.auth_id = auth.uid()`) for clinical/registration staff, permitting bypass only for `admin`, `superadmin`, or `service_role`.
 
 ---
 
@@ -165,10 +188,12 @@ Physical registration counters at the OPD reception and triage area.
 | `counter_number` | `int4` | Primary | Physical counter number (e.g. `1`, `2`, `3`). |
 | `label` | `text` | Nullable | Optional descriptive title (e.g. `Triage Desk 1`). |
 | `active` | `bool` | NOT NULL, default `true` | Operating status flag. |
+| `on_break` | `boolean` | NOT NULL, default `false` | Staff break toggle independent of `active`; excludes counter from intake and public monitors (`docs/migrations/station_breaks.sql`). |
 | `created_at` | `timestamptz` | NOT NULL | Creation timestamp. |
 
-**RLS Enforcement:**
+**RLS & Trigger Enforcement:**
 - `counters readable`: Permissive public read for anon and authenticated users (`SELECT true`).
+- Trigger **`guard_staff_station_break`** (`BEFORE UPDATE OF on_break`): Verifies counter assignment in `user_counters` for `staff`, `registration`, `nurse`, and `doctor` roles (allowing `admin`, `superadmin`, and `service_role`).
 
 ---
 
@@ -241,7 +266,69 @@ Keyed on `email` to protect authentication endpoints from brute-force and replay
    - Backs `/api/auth/login` brute-force lockout. Managed via service-role backend routes.
 2. **`password_reset_attempts`**:
    - `email` (`text` Primary), `request_count` (`int4`), `window_start` (`timestamptz`), `updated_at` (`timestamptz`).
-   - Backs password recovery rate limiting with 15-minute expiration windows.
+   - Backs password recovery rate limiting with a **1-hour** expiration window (`60 * 60 * 1000` ms, max 3 requests per hour, 60-second minimum gap).
+
+---
+
+## Operational Presence, Calling, and Audit Tables & RPCs
+
+### Table: `public.doctor_presence` (`docs/migrations/doctor_presence.sql`)
+Tracks verified active physician login sessions for Transfer Desk assignment eligibility via `/api/doctors/presence`.
+
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `auth_id` | `uuid` | Composite PK, FK -> `auth.users(id) ON DELETE CASCADE` | Authenticated doctor's Supabase user ID. |
+| `session_id` | `uuid` | Composite PK | Browser/tab session identifier. |
+| `last_seen_at` | `timestamptz` | NOT NULL, default `now()` | Heartbeat timestamp (indexed via `doctor_presence_last_seen_idx`). |
+
+- **Access Control:** RLS enabled; all privileges revoked from `anon` and `authenticated`, granted strictly to `service_role`.
+
+### Table: `public.monitor_calls` & RPC `enqueue_monitor_call()` (`docs/migrations/monitor_calls.sql`)
+Short-lived manual call request ledger backing `/api/monitor-calls` so public TV monitors never receive direct database write access.
+
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY` PK | Call sequence ID. |
+| `patient_id` | `bigint` | NOT NULL | Referenced patient ID. |
+| `actor_id` | `uuid` | NOT NULL | Verified calling staff member `auth_id`. |
+| `service` | `text` | NOT NULL | Clinical service lane. |
+| `subcategory` | `text` | Nullable | Optional demographic subcategory. |
+| `counter` | `integer` | Nullable | Registration counter number (if called from counter). |
+| `cubicle` | `text` | Nullable | Clinical cubicle designation (if called from cubicle). |
+| `ticket` | `text` | NOT NULL | Queue ticket code. |
+| `message` | `text` | NOT NULL, `CHECK (length(message) <= 500)` | Spoken/displayed callout message. |
+| `created_at` | `timestamptz` | NOT NULL, default `clock_timestamp()` | Call creation timestamp. |
+| `expires_at` | `timestamptz` | NOT NULL, default `clock_timestamp() + interval '90 seconds'` | Automatic call expiration window. |
+
+- **Access Control:** RLS enabled; all privileges revoked from `anon` and `authenticated`, granted to `service_role`. Indexed by `(service, id)`, `(actor_id, created_at)`, and `(patient_id, created_at)`.
+- **RPC `public.enqueue_monitor_call(p_patient_id, p_actor_id, p_service, p_subcategory, p_counter, p_cubicle, p_ticket, p_message) RETURNS boolean`:** Granted exclusively to `service_role`. Uses `pg_advisory_xact_lock` on actor and patient IDs to serialize concurrent clicks, enforcing a **5-second per-patient cooldown** and **12 calls/minute per actor** rate limit while purging rows expired more than 1 day ago.
+
+### Table: `public.patient_movement_history` & Append-Only Triggers (`docs/migrations/patient_movement_history.sql`)
+Immutable operational ticket audit ledger backing `/api/patient-history`. Stores no patient names, phone numbers, credentials, or raw request bodies (state snapshots use a strict column allowlist via `patient_movement_state()`).
+
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY` PK | Sequential history entry ID. |
+| `patient_id` | `bigint` | NOT NULL | Patient record ID (indexed via `patient_movement_history_ticket_order (patient_id, id)`). |
+| `ticket` | `text` | NOT NULL | Queue ticket code. |
+| `occurred_at` | `timestamptz` | NOT NULL, default `clock_timestamp()` | Event timestamp. |
+| `actor_auth_id` | `uuid` | Nullable | Snapshotted staff `auth_id`. |
+| `actor_username` | `text` | Nullable | Snapshotted staff username at write time. |
+| `actor_role` | `text` | Nullable | Snapshotted staff role at write time. |
+| `actor_kind` | `text` | NOT NULL | `'staff'`, `'automation'`, `'kiosk'`, `'system'`, `'unattributed'`, or `'baseline'`. |
+| `event_type` | `text` | NOT NULL | `'created'`, `'movement'`, `'rotation'`, `'pause'`, `'resume'`, `'call'`, `'deleted'`, or `'baseline'`. |
+| `from_state` | `jsonb` | Nullable | Allowlisted pre-change operational state. |
+| `to_state` | `jsonb` | Nullable | Allowlisted post-change operational state (`CHECK (from_state IS NOT NULL OR to_state IS NOT NULL)`). |
+
+- **Access Control:** RLS enabled; all privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`, with `SELECT` granted exclusively to `service_role`. Writes occur solely via `SECURITY DEFINER` triggers.
+- **Triggers:**
+  - `capture_patient_movement` (`AFTER INSERT OR UPDATE OR DELETE ON public.patients`): Logs live ticket creation, handoffs, rotations, pauses, resumes, and deletions.
+  - `capture_patient_call_history` (`AFTER INSERT ON public.monitor_calls`): Atomically records `'call'` history entries after verifying that the `x-hc-actor-id` operator identity matches `NEW.actor_id`.
+  - `reject_patient_history_rewrite` (`BEFORE UPDATE OR DELETE OR TRUNCATE ON public.patient_movement_history`): Raises SQLSTATE `42501` (`Patient movement history is append-only`), making the ledger strictly immutable.
+
+### Operational Stored Procedures (RPCs)
+- **`public.move_registration_ticket(caller_auth_id uuid, patient_id bigint, source_counter integer, destination_counter integer) RETURNS boolean`** (`docs/migrations/shared_counter_transfers.sql`): `SECURITY DEFINER`, executable only by `service_role`. Verifies caller authorization (`superadmin`, `admin`, `registration`, `staff`, `nurse`) and service eligibility (`user_services`), locks the live ticket (`is_historical = false`, `reg_end IS NULL`, `status IN ('Waiting', 'On Progress')`) `FOR UPDATE` and the open, non-break destination counter `FOR SHARE`, confirms destination staff service coverage, and moves the ticket while resetting `counter_top_started_at`, `counter_paused_at`, and updating `counter_rejoin_at = now()`.
+- **`public.current_queue_shift() RETURNS timestamptz`** (`docs/migrations/shift_queue_rotation.sql`): Returns the start timestamp of the current Manila operational shift window (`00:00` for AM or `13:00` for PM in `Asia/Manila`), used alongside `rotation_shift_started_at` (and paired with `enforce_shift_rotation` / `reset_queue_shift()` when shift-based rollover cancellation is active).
 
 ---
 
@@ -295,6 +382,13 @@ This appendix provides a literal reference dump of the verified database schema 
 | `patient_type` | `text` | Nullable | Target demographic classification |
 | `queue_prefix` | `text` | Nullable | Customizable queue prefix letter or number (e.g. "C", "S", "1") |
 | `queue_pad_length` | `int4` | Default 3 | Ticket digit padding (e.g. 3 for "001", 4 for "0001") |
+| `requires_registration` | `bool` | Nullable | Requires front-desk registration counter intake before queueing |
+| `has_subcategories` | `bool` | Nullable | Prompts kiosk age subcategory triage (Adult vs Pedia) |
+| `requires_cubicle` | `bool` | Nullable | Displays physician/cubicle selection and routes to examination rooms |
+| `requires_nurse` | `bool` | Nullable | Displays service on Doctors Station Kanban (`/nurse`) |
+| `show_on_monitor` | `bool` | Nullable | Broadcasts service queue on public TV monitors (`/monitor`) |
+| `auto_assign` | `bool` | Nullable | Enables automatic FIFO transfer distribution without manual drag-and-drop |
+| `monitor_layout` | `varchar` | Nullable | Public TV display layout (`'cubicle'` or `'table'`) |
 
 #### `users`
 | Name | Type | Constraints | Notes |
@@ -317,6 +411,7 @@ This appendix provides a literal reference dump of the verified database schema 
 | `room` | `int4` | Nullable | Room number containing this cubicle |
 | `subcategory` | `text` | Nullable | Subcategory specialization ("Adult", "Pediatric") |
 | `doctorId` | `uuid` | Nullable | Foreign key linking to assigned physician in `doctors.id` |
+| `on_break` | `boolean` | NOT NULL, default `false` | Staff break flag guarded by `guard_staff_station_break` |
 
 #### `doctors`
 | Name | Type | Constraints | Notes |
@@ -335,6 +430,7 @@ This appendix provides a literal reference dump of the verified database schema 
 | `counter_number` | `int4` | Primary | Physical registration window number (1, 2, 3...) |
 | `label` | `text` | Nullable | Display label (e.g. "Priority Counter") |
 | `active` | `bool` | NOT NULL | Online/offline operational toggle |
+| `on_break` | `boolean` | NOT NULL, default `false` | Staff break flag guarded by `guard_staff_station_break` |
 | `created_at` | `timestamptz` | NOT NULL | Creation timestamp |
 
 ---
@@ -391,4 +487,4 @@ This appendix provides a literal reference dump of the verified database schema 
 
 ---
 
-_Last updated: 2026-10-21 — Master database architecture, verified PostgreSQL schema definitions, customizable queue ticket prefixes/padding, service clinical workflow checklist flags, staff-scoping join tables, rate-limiting models, active RLS policies, and production performance indexes._
+_Last updated: 2026-11-30 — Master database architecture, verified PostgreSQL schema definitions, customizable queue ticket prefixes/padding, service clinical workflow checklist flags, staff-scoping join tables, presence/calling/audit tables and triggers, rate-limiting models, active RLS policies, and production performance indexes._

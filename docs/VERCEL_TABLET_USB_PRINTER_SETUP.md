@@ -1,7 +1,18 @@
 # Vercel Kiosk Tablet & Laptop USB Thermal Printer Bridge Guide
 
-**Last Updated:** 2026-11-06  
+**Last Updated:** 2026-11-30  
 **System:** Heart Check PHC  
+
+---
+
+## 0. Built-In Direct Printing Options (No Bridge Needed)
+
+Before creating an optional laptop bridge script, check whether your hardware can use one of the built-in printing paths already integrated into Heart Check PHC:
+
+1. **Direct Tablet WebUSB Printing (Android + USB-C OTG over HTTPS):** Android tablets running Google Chrome with a USB-C OTG adapter can print **directly to a USB thermal printer via WebUSB** (`lib/printer/webPrinter.ts`, configured with `THERMAL_PRINTER_USB_FILTERS` covering USB Printer Class 7 and common ESC/POS vendor IDs) over HTTPS (such as Vercel or local Caddy HTTPS) with zero external bridge scripts or separate laptops.
+2. **Built-In TCP Network Printing (`PRINTER_IP` / Port 9100):** For Ethernet/Wi-Fi ESC/POS thermal printers reachable from the Next.js server host, `app/api/print-ticket/route.ts` natively dispatches raw TCP print jobs to `PRINTER_IP` (or `PRINTER_HOST`) on port `9100` before falling back to local `/dev/usb/lp*` device nodes or returning an `escposBase64` payload for WebUSB/Web Serial.
+
+Use the optional Supabase Realtime bridge guide below **only** when your tablet has no USB-C OTG adapter (or runs iOS/Safari without WebUSB) and your USB thermal printer must stay plugged into a separate Linux laptop. Note that `scripts/print-bridge.mjs` is an optional local bridge script you create on that laptop—it is not bundled in `scripts/` in the repository.
 
 ---
 
@@ -93,14 +104,14 @@ You should see `/dev/usb/lp0` with `crw-rw-rw-` permissions.
 
 ---
 
-### Step 2: Create the Print Bridge Script
+### Step 2: Create the Optional Print Bridge Script
 
-Create the bridge script at `scripts/print-bridge.mjs` in your repository:
+`scripts/print-bridge.mjs` is not bundled in the repository. Create it locally on your bridge laptop at `scripts/print-bridge.mjs`:
 
 ```javascript
 /**
  * @file scripts/print-bridge.mjs
- * @description Local hardware print bridge connecting cloud Supabase to a USB thermal printer.
+ * @description Optional local hardware print bridge connecting cloud Supabase to a USB thermal printer.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -135,7 +146,27 @@ function getPrinterDevice() {
   return null;
 }
 
-// 3. Build ESC/POS formatted receipt matching project specifications
+// 3. Sanitize printable strings to prevent ESC/POS control-sequence injection
+function sanitizeText(input) {
+  if (typeof input !== 'string') return '';
+  return input.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
+}
+
+// 4. Format Estimated Wait Time for 32-character thermal receipts (matches constants/texts/ewtTexts.ts)
+function formatEwtReceiptLabel(minutes) {
+  if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes)) || Number(minutes) < 0) {
+    return 'Unavailable';
+  }
+  const m = Number(minutes);
+  if (m < 10) return '< 10 minutes';
+  if (m < 30) return '~10-30 minutes';
+  if (m < 60) return '~30 min - 1 hr';
+  if (m < 120) return '~1 to 2 hours';
+  if (m <= 180) return '~2 to 3 hours';
+  return '> 3 hours';
+}
+
+// 5. Build ESC/POS formatted receipt matching app/api/print-ticket/route.ts
 function buildTicketEscPos(patient) {
   const ESC = '\x1b';
   const GS = '\x1d';
@@ -167,11 +198,14 @@ function buildTicketEscPos(patient) {
     hour12: true,
   }).format(now);
 
-  const cubicle =
-    patient.cubicleNum ||
-    (Array.isArray(patient.preferredCubicleNums) && patient.preferredCubicleNums[0]) ||
+  const safeQueueNumber = sanitizeText(String(patient.patientNum || ''));
+  const safeService = sanitizeText(patient.service) || 'General Service';
+  const rawCubicle =
+    sanitizeText(patient.cubicleNum) ||
+    (Array.isArray(patient.preferredCubicleNums) && sanitizeText(patient.preferredCubicleNums[0])) ||
     'Waiting Area';
-  const displayCubicle = cubicle === 'Waiting Area' ? cubicle : cubicle.replace(/^cubicle\s*/i, '');
+  const displayCubicle = rawCubicle === 'Waiting Area' ? rawCubicle : rawCubicle.replace(/^cubicle\s*/i, '');
+  const ewtReceiptText = formatEwtReceiptLabel(patient.estimated_wait_minutes);
 
   return (
     RESET +
@@ -179,36 +213,44 @@ function buildTicketEscPos(patient) {
     DOUBLE_STRIKE_ON +
     CENTER +
     BOLD_ON +
-    'PHILIPPINE HEART CENTER\nQUEUE TICKET\n' +
+    'QUEUE TICKET\n' +
     BOLD_OFF +
     '================================\n' +
     LEFT +
     `Date: ${dateStr}\n` +
     `Time: ${timeStr} (PHT)\n` +
     BOLD_ON +
-    `Service: ${patient.service || 'General Service'}\n` +
+    `Service: ${safeService}\n` +
     `Cubicle: ${displayCubicle}\n` +
     BOLD_OFF +
     '--------------------------------\n' +
     CENTER +
     LARGE_FONT +
     BOLD_ON +
-    `${patient.patientNum}\n` +
+    `${safeQueueNumber}\n` +
     BOLD_OFF +
     NORMAL_FONT +
     '--------------------------------\n' +
+    LEFT +
+    BOLD_ON +
+    `Est. Wait: ${ewtReceiptText}\n` +
+    BOLD_OFF +
+    '================================\n' +
     CENTER +
     'Mangyaring maghintay na tawagin\n' +
-    'ang inyong numero sa Rehistrasyon.\n\n' +
+    'ang inyong numero sa\n' +
+    'Rehistrasyon.\n\n' +
     'Please wait for your number\n' +
     'to be called at Registration.\n' +
+    '* Oras ay pagtatantya lamang.\n' +
     '================================\n' +
+    DOUBLE_STRIKE_OFF +
     '\n\n\n\n\n' +
     CUT
   );
 }
 
-// 4. In-memory deduplication set
+// 6. In-memory deduplication set
 const printedIds = new Set();
 
 async function handlePrint(patient) {
@@ -223,14 +265,14 @@ async function handlePrint(patient) {
 
   try {
     const rawData = buildTicketEscPos(patient);
-    fs.writeFileSync(printerNode, Buffer.from(rawData, 'binary'));
+    fs.writeFileSync(printerNode, Buffer.from(rawData, 'latin1'));
     console.log(`[SUCCESS] Printed Ticket ${patient.patientNum} for ${patient.service} on ${printerNode}`);
   } catch (err) {
     console.error(`[ERROR] Failed to write to ${printerNode}:`, err.message);
   }
 }
 
-// 5. Connect and subscribe to Supabase Realtime
+// 7. Connect and subscribe to Supabase Realtime
 console.log('----------------------------------------------------');
 console.log('Heart Check PHC - Hardware Print Bridge Active');
 console.log(`Target Printer: ${getPrinterDevice() || 'None detected (plug in USB printer)'}`);
@@ -281,9 +323,9 @@ Leave this terminal window running in the background during your kiosk testing o
    https://your-domain.vercel.app/kiosk
    ```
 2. Complete patient intake (select patient type, service, and submit).
-3. The moment the ticket is confirmed on the tablet, the laptop terminal will log:
+3. The moment the ticket is confirmed on the tablet, the laptop terminal will log (using the service numeric prefix scheme, e.g., `5001` for Adult Consultation or `2001` for Pedia Consultation):
    ```text
-   [SUCCESS] Printed Ticket C001 for Consultation on /dev/usb/lp0
+   [SUCCESS] Printed Ticket 5001 for Consultation on /dev/usb/lp0
    ```
 4. The ticket cuts and ejects from the thermal printer.
 

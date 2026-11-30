@@ -1,6 +1,6 @@
 # Heart Check PHC: Enterprise Design & Layout Standards Specification
 
-**Last Updated:** 2026-10-18
+**Last Updated:** 2026-11-30
 
 This document serves as the authoritative specification for all visual design, layout archetypes, UI component standards, typography scales, color systems, and separation-of-concerns architecture across the Heart Check PHC platform. It unifies and supersedes earlier component guides into a single authoritative reference.
 
@@ -57,21 +57,21 @@ The presentation layer must remain strictly decoupled across all feature directo
 
 ## 2. Layout Archetypes & Structural Standards
 
-The application defines four distinct layout archetypes engineered for specific physical contexts:
+The application defines five distinct layout archetypes engineered for specific physical contexts:
 
 ```
 +------------------------------------------------------------------------+
 |                     SYSTEM LAYOUT ARCHETYPES                           |
 +------------------------------------------------------------------------+
 | Archetype A: Enterprise Administration & Clinical Workstations         |
-|              (/superadmin, /dashboard, /nurse)                         |
+|              (/superadmin, /dashboard, /nurse [Doctors Station])       |
 |              - Fixed desktop left-rail navigation (w-64)               |
 |              - Top navigation bar with breadcrumbs & live Manila clock |
 |              - Responsive mobile slide-over drawer                     |
 |              - 100dvh viewport locking with internal scrolling         |
 |                                                                        |
 | Archetype B: Patient Self-Service Touchscreen Kiosks                   |
-|              (/kiosk/pages/*)                                          |
+|              (/kiosk -> /kiosk/slideshow, /kiosk/pages/*)              |
 |              - Strict vertical and horizontal viewport centering       |
 |              - In-flow universal top navigation (no floating overlap)  |
 |              - Bottom decorative wave graphic containment              |
@@ -89,10 +89,17 @@ The application defines four distinct layout archetypes engineered for specific 
 |              - Native pointer-events drag-and-drop                     |
 |              - Strict FIFO queue lock (Serving Next only)              |
 |              - Unclipped body portal drag preview                      |
+|                                                                        |
+| Archetype E: Public Institutional Landing Page                         |
+|              (/, app/landing/)                                         |
+|              - Scrollable institutional portal & OPD workflow showcase |
+|              - Solid clinical surfaces with BrandLogo & LandingFooter  |
+|              - Staff Login entry link in footer (/login)               |
 +------------------------------------------------------------------------+
 ```
 
 ### 2.1 Archetype A: Enterprise Workstation Layout
+- Applies to `/superadmin`, `/dashboard`, and `/nurse` (labeled **Doctors Station** in the UI).
 - **Desktop Sidebar:** Fixed `w-64` left-rail navigation pinned to the left viewport on desktop screens (`lg:`). Displays institutional emblem, console title, and categorized navigation links.
 - **Top Navigation Bar:** Sticky `h-16` bar containing dynamic route breadcrumbs, search input, live Philippine Standard Time (PST) digital clock with seconds, and theme toggle.
 - **Main Viewport:** Bound by `h-screen overflow-hidden flex flex-col`. The primary content region scrolls internally with `.phc-scroll`.
@@ -122,14 +129,19 @@ To ensure consistent ergonomics across portrait touch kiosks and landscape evalu
 
 ### 2.4 Archetype D: Patient Transfer Engine Layout
 - Dual-panel or split-lane interactive board organizing registration intake, waiting queues, consultation cubicles, and idle tickets.
-- Utilizes designated drag handles (`DragHandle.tsx`) to distinguish between scroll gestures and drag-and-drop actions on touchscreens.
-- Portal drag previews (`DragGhost.tsx`) rendered at `document.body` to avoid clipping by scrollable container bounds.
+- Utilizes feature-local drag handles (`app/transfer/components/DragHandle.tsx` and `app/nurse/components/NurseDragHandle.tsx`) to distinguish between scroll gestures and drag-and-drop actions on touchscreens.
+- Portal drag previews (`app/transfer/components/DragGhost.tsx` and `app/nurse/components/NurseDragGhost.tsx`) rendered at `document.body` to avoid clipping by scrollable container bounds.
+
+### 2.5 Archetype E: Public Institutional Landing Page (`/`, `app/landing/`)
+- Serves as the unauthenticated institutional entry page describing Heart Check PHC's outpatient workflow, privacy posture, and department modules.
+- Built with modular components in `app/landing/components/` (including `LandingFooter.tsx` providing the **Staff Login** link to `/login`) and decoupled dictionaries in `app/landing/constants/`.
+- Authenticated users navigating to `/` or `/landing/**` are redirected to `/select-screen` by `proxy.ts`.
 
 ---
 
 ## 3. Visual Tokens & Color Palette Architecture
 
-All colors and visual dimensions are governed by centralized token dictionaries in `constants/colors.ts` and `constants/themeTokens.ts`.
+All colors and visual dimensions are governed by canonical token dictionaries in `constants/designs/colors.ts` and `constants/designs/themeTokens.ts` (root files `constants/colors.ts` and `constants/themeTokens.ts` act as compatibility re-exports).
 
 ### 3.1 Color Palette Architecture
 
@@ -239,27 +251,48 @@ import { NotificationBadge } from '@/components/reusables/NotificationBadge';
 <NotificationBadge count={queuedCount} color="red" pulse />
 ```
 
-### 4.4 `DragHandle.tsx` & `DragGhost.tsx`
-Touch-safe patient transfer drag-and-drop primitives.
+### 4.4 Additional Shared Components in `components/reusables/`
 
-- **`DragHandle.tsx`:** Explicit grip handle with attribute `data-drag-handle="true"`. On tablets, touching the general card scrolls the container, while touching the grip handle initiates card dragging.
-- **`DragGhost.tsx`:** Detached portal rendered directly at `document.body`. Floats over headers, sidebars, and scrolling containers without being clipped by parent `overflow: hidden` containers.
+| Component | File Path | Purpose |
+| :--- | :--- | :--- |
+| **`BrandLogo`** | `components/reusables/BrandLogo.tsx` | Institutional Philippine Heart Center emblem and wordmark variants across landing, login, and workstation headers. |
+| **`ConnectionStatusBanner`** | `components/reusables/ConnectionStatusBanner.tsx` | Network connectivity and offline WAL outbox synchronization banner across clinical workstations. |
+| **`ElapsedTimer`** | `components/reusables/ElapsedTimer.tsx` | Live elapsed stage/consultation duration counter used on workstation cards and public TV monitors. |
+| **`KioskBackButton`** | `components/reusables/KioskBackButton.tsx` | In-flow bilingual touchscreen back control tailored for kiosk navigation bars. |
+| **`LiveClock`** | `components/reusables/LiveClock.tsx` | Real-time Philippine Standard Time (PHT / `Asia/Manila`) clock with tabular numerals. |
+| **`StationBreakButton`** | `components/reusables/StationBreakButton.tsx` | Staff break toggle control integrated with `/api/station-breaks` and `hooks/useStationBreaks.ts`. |
+| **`StationOwnerBadge`** | `components/reusables/StationOwnerBadge.tsx` | Displays the claimed staff owner or attending physician identity on station headers and cards. |
+| **`StationSetupModal`** | `components/reusables/StationSetupModal.tsx` | Interactive modal for claiming or switching assigned counters, cubicles, and service lanes. |
+
+### 4.5 Feature-Local Drag-and-Drop Primitives
+Touch-safe patient drag-and-drop primitives live within their respective workstation modules rather than `components/reusables/`:
+
+- **Transfer Workstation:** `app/transfer/components/DragHandle.tsx` (`data-drag-handle="true"` grip handle) and `app/transfer/components/DragGhost.tsx` (detached `document.body` portal preview).
+- **Doctors Station (`/nurse`):** `app/nurse/components/NurseDragHandle.tsx` and `app/nurse/components/NurseDragGhost.tsx` (matching Kanban drag primitives for clinical stages).
 
 ---
 
-## 5. CSS Utility Classes & Animation Reference (`app/globals.css`)
+## 5. CSS Utility Classes, Theme Variables & Animation Reference (`app/globals.css`)
 
-The following utilities are defined in `app/globals.css` to provide consistent visual feedback:
+### 5.1 Semantic CSS Theme Variables & Custom Utilities
+- **Theme Variables (`:root` and `.dark`):** `--surface`, `--surface-muted`, `--line`, `--content`, `--content-muted`, `--content-subtle`, `--track`, `--accent`, `--card-shadow`, `--gradient-brand`, and `--gradient-banner`, mapped into Tailwind v4 `@theme inline` color utilities (`bg-surface`, `text-content`, `border-line`, etc.) alongside custom font tokens (`--font-sans`, `--font-mono`, `--font-tilt`, `--font-baloo`).
+- **Gradient Utilities:** `@utility bg-brand-gradient` (`var(--gradient-brand)`) and `@utility bg-banner-gradient` (`var(--gradient-banner)`).
+- **Staff Display Zoom Scaling (`html[data-staff-display="true"]`):** Recalculates `.h-screen`, `.min-h-screen`, `.w-screen`, and `dialog` max-height against `--staff-page-scale` in `@media screen` so zoomed staff workstations stay within the visible viewport, while `@media print` resets `zoom: 1` and `font-size: 100%` to preserve physical receipt and print dimensions.
+- **Circular Theme Transition (`::view-transition-old(root)` / `::view-transition-new(root)`):** Disables default crossfade animations and layers `z-index: 9999` on the incoming root snapshot to support expanding circular ripple theme transitions.
+
+### 5.2 Utility & Animation Classes
 
 | Class | Purpose | Visual Behavior |
 | :--- | :--- | :--- |
-| `.phc-scroll` | Shared clinical scrollbar | 6px track, smooth rounded thumb, subtle hover darkening |
-| `.phc-ghost` | Floating drag preview | 5 degree tilt, elevated drop shadow, semi-transparency |
-| `.phc-dropzone` | Valid drop target indicator | Dashed border with animated pulsing glow |
-| `.phc-drop-pop` | Successful drop feedback | Subtle scale pop (1.04x) on patient assignment |
-| `.phc-shake` | Invalid drop feedback | Brief horizontal oscillation when dropping on full/invalid station |
+| `.phc-scroll` | Shared clinical scrollbar | 6px track, smooth rounded thumb, light and dark mode hover states |
+| `.phc-ghost` | Floating drag preview | `scale(1.05)` and `1.5deg` tilt, elevated drop shadow, `pointer-events: none` |
+| `.phc-dropzone` | Valid drop target indicator | Rose border (`#be123c`), tinted fill, subtle 3px outer ring |
+| `.phc-drop-pop` | Successful drop feedback | Subtle scale pop (`0.95` -> `1.03` -> `1`) on patient assignment |
+| `.phc-shake` | Invalid drop feedback | Brief horizontal oscillation (`+/-4px`) on invalid drop |
 | `.phc-badge-pulse` | Live queue alert | Pulsing outer ring radiating from badge |
-| `.animate-monitor-calling` | TV monitor calling alert | 100% opaque red card blinking with 8px amber beacon ring and glow; zero text fading |
+| `.phc-queue-dot-motion` | Queue route indicator | Animated traveling dot (`phc-queue-travel`, `3.2s` infinite) along queue path visuals |
+| `.glow-red` | Brand text emphasis | Layered crimson text-shadow glow (`rgba(204, 53, 53, 0.7)` / `0.4`) |
+| `.animate-monitor-calling` | TV monitor calling alert | 100% opaque crimson card (`#cc3535` <-> `#991b1b`) with `6px` inset amber beacon ring (`#f59e0b`) and glow; zero text fading |
 
 ---
 

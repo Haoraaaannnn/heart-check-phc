@@ -6,7 +6,7 @@ This document provides an exhaustive, in-depth technical explanation of all math
 
 ## 1. Constants and Single Source of Truth
 
-Located in [analytics/constants.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/constants.py).
+Located in [analytics/constants.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/constants.py).
 
 All system thresholds, capacity limits, and operational parameters are centralized here to prevent configuration drift between analytics and reporting.
 
@@ -33,7 +33,7 @@ All system thresholds, capacity limits, and operational parameters are centraliz
 
 ## 2. Preprocessing and Duration Derivation Pipeline
 
-Located in [analytics/preprocessing.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/preprocessing.py).
+Located in [analytics/preprocessing.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/preprocessing.py).
 
 The function `preprocess_queue_data(df: pd.DataFrame) -> pd.DataFrame` transforms raw Supabase patient records into standardized analytics columns.
 
@@ -44,9 +44,10 @@ The function `preprocess_queue_data(df: pd.DataFrame) -> pd.DataFrame` transform
 - `patientNum` -> `queue_number`
 
 ### 2.2 Timezone Normalization
-- All timestamp columns (`kiosk_time`, `reg_start`, `reg_end`, `consult_start`, `consult_end`, `carryout_start`, `carryout_end`) are converted to UTC-aware datetime series using `to_utc()`:
+- Core timestamp columns (`kiosk_time`, `reg_start`, `reg_end`, `consult_start`, `consult_end`) are initially converted to UTC-aware datetime series using `to_utc()`:
   - If timezone-naive: localized to UTC.
   - If timezone-aware: converted to UTC.
+- Optional carryout columns (`carryout_start`, `carryout_end`) are parsed conditionally later in the pipeline only when both columns are present in the DataFrame; they are never filled with `now()`.
 
 ### 2.3 Live Patient Gating vs. Historical Row Protection
 A critical invariant prevents stale or historical rows from having missing timestamps filled with current time (`now()`):
@@ -74,24 +75,36 @@ All durations are derived in units of decimal minutes (`total_seconds() / 60`):
 
 | Duration Column | Mathematical Formula | Stage Description | Condition / Gating |
 |---|---|---|---|
-| `wait_registration` | `(reg_start - kiosk_time) / 60` | Kiosk arrival to registration start | Computed for all patients who reached registration. |
+| `wait_registration` | `(reg_start - kiosk_time) / 60` | Kiosk arrival to registration start | Set to `pd.NA` when `is_historical == True` (historical imports lacked physical kiosks and assigned `created_at = reg_start`). Kept for live patients (including today's ongoing waits). |
 | `service_registration` | `(reg_end - reg_start) / 60` | Duration of clerical triage/registration | Set to `pd.NA` if `reg_end` was not actually recorded (`~reg_end_reached`). |
-| `wait_consultation` | `(consult_start - reg_end) / 60` | Registration completion to doctor seen | Set to `pd.NA` if `reg_end` was not recorded (`~reg_end_reached`). |
-| `service_consultation` | `(consult_end - consult_start) / 60` | Duration of physical examination | Set to `pd.NA` if `consult_end` was not recorded (`~consult_end_reached`). |
-| `service_carryout` | `(carryout_end - carryout_start) / 60` | Execution of physician orders | Optional. Only computed when both timestamps are present. |
+| `wait_consultation` | `(consult_start - reg_end) / 60` | Registration completion to doctor seen | Set to `pd.NA` if `reg_end` was not actually recorded (`~reg_end_reached`). |
+| `service_consultation` | `(consult_end - consult_start) / 60` | Duration of physical examination | Set to `pd.NA` if `consult_end` was not actually recorded (`~consult_end_reached`). |
+| `service_carryout` | `(carryout_end - carryout_start) / 60` | Execution of physician orders | Optional. Only computed when both `carryout_start` and `carryout_end` columns exist and are non-null (clamping `carryout_end >= carryout_start` on rows where both exist). |
 | `total_time` | `(end_ts - reg_start) / 60` | Total hospital waiting and stay time | Telescoping total time. `end_ts` is `carryout_end` if recorded, falling back to `consult_end`. Starting point is `reg_start` (Queuing Time), preserving `wait_registration` as an independent metric. |
 
-### 2.6 Localized Time Grouping
-Extracted by converting `kiosk_time` to `Asia/Manila` (UTC+8):
+In addition, preprocessing creates `kiosk_arrival_time = df['kiosk_time'].where(~is_historical, pd.NaT)` to separate authentic live kiosk check-ins from historical records.
+
+### 2.6 Localized Time Grouping, Per-Stage Hours, and Clinic Classification
+Patient intake grouping is derived in `Asia/Manila` (`UTC+8`) using:
+- `intake_time = df['kiosk_time'].where(~is_historical, df['reg_start']).fillna(df['kiosk_time'])`
+- `manila_time = intake_time.dt.tz_convert('Asia/Manila')`
 - `visit_date = manila_time.dt.date`
 - `hour = manila_time.dt.hour` (0 to 23 integer)
-- `day_of_week = manila_time.dt.day_name()` (e.g., "Monday")
+- `day_of_week = manila_time.dt.day_name()` (e.g., `"Monday"`)
+
+Per-stage local hours in `Asia/Manila` are also derived for hourly stage throughput charts:
+- `kiosk_hour`: hour of `kiosk_arrival_time` (`NaT` for historical records).
+- `reg_hour`: hour of `reg_start` (or `pd.NA` if column missing).
+- `consult_hour`: hour of `consult_start` (or `pd.NA` if column missing).
+- `carryout_hour`: hour of `carryout_start.fillna(carryout_end)` (or `carryout_end` if only that column exists; else `pd.NA`).
+
+Finally, `clinic_type` is derived from the `cubicleNum` prefix: values starting with `'p'` (case-insensitive) map to `'pedia'`; all others (or missing `cubicleNum`) default to `'adult'`.
 
 ---
 
 ## 3. Mathematical Utilities and Queueing Theory (M/M/1 & M/M/c)
 
-Located in [analytics/helpers.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/helpers.py) and [analytics/queue_metrics.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/queue_metrics.py).
+Located in [analytics/helpers.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/helpers.py) and [analytics/queue_metrics.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/queue_metrics.py).
 
 ### 3.1 Arrival Rate (lambda)
 - **Function:** `arrival_rate(times: pd.Series) -> float`
@@ -167,28 +180,34 @@ Located in [analytics/helpers.py](file:///home/jensen/Github-Repositories/Heart_
 
 ## 4. Descriptive Analytics and Bottleneck Detection
 
-Located in [analytics/descriptive.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/descriptive.py).
+Located in [analytics/descriptive.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/descriptive.py).
 
 ### 4.1 Daily Aggregation
 - **Function:** `daily_summary(df: pd.DataFrame) -> pd.DataFrame`
-- **Grouping:** Grouped by `visit_date`.
+- **Grouping:** Grouped by `visit_date` (negative `total_time` values are set to `pd.NA` prior to aggregation; missing optional columns default to `None`).
 - **Metrics:**
   - `total_patients`: `count(patient_id)`
   - `avg_wait_registration`: `mean(wait_registration)`
+  - `avg_service_registration`: `mean(service_registration)`
   - `avg_wait_consultation`: `mean(wait_consultation)`
-  - `avg_total_time`: `mean(total_time)` (negative values filtered out)
+  - `avg_service_consultation`: `mean(service_consultation)`
+  - `avg_service_carryout`: `mean(service_carryout)`
+  - `avg_total_time`: `mean(total_time)`
 
 ### 4.2 Hourly Queue Stage Breakdown
 - **Function:** `hourly_pattern(df: pd.DataFrame) -> pd.DataFrame`
-- **Grouping:** Grouped by `hour` (0 to 23).
-- **Stage Metrics Computed Per Hour:**
-  - `avg_patients`: Total arrivals in hour.
-  - `avg_wait_registration`: Mean wait from kiosk to registration.
-  - `avg_service_registration`: Mean registration service duration.
-  - `avg_wait_consultation`: Mean wait from registration end to doctor consultation start.
-  - `avg_service_consultation`: Mean doctor consultation duration.
-  - `avg_service_carryout`: Mean carryout execution duration.
+- **Hour Axis & Multi-Day Averaging:** Iterates over `sorted(set(range(7, 17)).union(data_hours))` (07:00 to 16:00 standard clinic window plus any extra hours observed in the dataset). Counts are averaged over `n_days = max(1, df['visit_date'].dropna().nunique())` when `n_days > 1` (single-day drilldowns report raw integer counts).
+- **Per-Stage Masking & Metrics Computed Per Hour:**
+  - `avg_patients`: Mean intake volume per day matching `df['hour'] == h`.
+  - `kiosk_patients` & `avg_wait_registration`: Computed using `df['kiosk_hour'] == h` only when authentic kiosk timestamps exist (`kiosk_arrival_time.notna().any()`); otherwise `None`.
+  - `reg_patients` & `avg_service_registration`: Computed using `df['reg_hour'] == h`.
+  - `consult_patients`, `avg_wait_consultation`, & `avg_service_consultation`: Computed using `df['consult_hour'] == h`.
+  - `carryout_patients` & `avg_service_carryout`: Computed using `df['carryout_hour'] == h`.
 - **Time Label Formatting:** `f"{h:02d}:00–{h+1:02d}:00"` (e.g., `"08:00–09:00"`).
+
+### 4.2.1 Service Distribution and Monthly Breakdown
+- **`service_distribution(df: pd.DataFrame) -> pd.DataFrame`:** Aggregates `total_patients` grouped by `purpose` (renamed to `service`), sorted descending.
+- **`monthly_breakdown(df: pd.DataFrame) -> dict`:** Groups records by calendar year and month (`visit_date`), running `bottleneck_report(month_df)` and computing `avg_total_time_min` (positive `total_time` mean) for each non-empty month. Powers `/api/monthly-breakdown/{year}`.
 
 ### 4.3 Five-Stage Bottleneck Detection
 - **Function:** `bottleneck_report(df: pd.DataFrame) -> dict`
@@ -231,7 +250,7 @@ Located in [analytics/descriptive.py](file:///home/jensen/Github-Repositories/He
 
 ## 5. Machine Learning and Time-Series Forecasting
 
-Located in [analytics/forecasting.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/forecasting.py).
+Located in [analytics/forecasting.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/forecasting.py).
 
 The system evaluates 5 distinct candidate mathematical and statistical models against a Seasonal-Naive baseline on historical daily patient arrival volumes using walk-forward backtesting. The candidate model achieving the lowest Mean Absolute Error (MAE) is selected to generate the next-day forecast.
 
@@ -284,9 +303,9 @@ The system evaluates 5 distinct candidate mathematical and statistical models ag
   - $q=1$: Moving average error term (1 lag).
 - **Optimized Walk-Forward Backtesting (`_backtest_arima`):**
   - Fitting an ARIMA model on every day of a 2-year dataset would require ~700 separate numerical optimizations, causing severe API latency.
-  - Optimization: The model refits parameters only every `ARIMA_REFIT_INTERVAL = 7` days.
+  - Adaptive Refit Scaling: Starts with `ARIMA_REFIT_INTERVAL = 7` days, and automatically scales `effective_refit` to `max(refit_interval, 14)` days when `len(volumes) > 180` and `max(refit_interval, 21)` days when `len(volumes) > 365`.
   - Intermediate days use `.append([history[-1]], refit=False)`, updating the model state without re-running parameter optimization.
-  - Fallback: If numerical convergence fails, falls back to the historical mean.
+  - Fallback: If numerical convergence fails, falls back to the historical mean and resets `result = None` to force a fresh fit on the next step.
 - **Model Evaluation Criterion (AIC):**
   $$AIC = 2k - 2\ln(\hat{L})$$
   Extracted via `result.aic` for assessing model quality.
@@ -314,16 +333,16 @@ Every candidate model is tested across the entire backtest range $[k, \dots, N-1
 
 ## 6. Staffing and Capacity Decision Support
 
-Located in [analytics/staffing.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/staffing.py).
+Located in [analytics/staffing.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/staffing.py).
 
 The function `recommend_staff(...)` computes the minimum number of doctors and cubicles required to keep server utilization below the operational target cap of 80%.
 
 ### 6.1 Input Parameters
 | Parameter | Default Value | Hardcoded vs Dynamic | Description |
 |---|---|---|---|
-| `forecasted_patients` | Dynamic | From forecasting winner | Predicted total outpatient volume for the next operating day. |
-| `opd_hours` | `8.0` | Configurable | Daily operating shift hours. |
-| `avg_service_time_min` | Dynamic | From historical data (default 15.0) | Average doctor consultation duration in minutes. |
+| `forecasted_patients` | Required (Dynamic) | From forecasting winner | Predicted total outpatient volume for the next operating day. |
+| `opd_hours` | Required in `staffing.py` (defaults to `8.0` in `report.py`) | Configurable | Daily operating shift hours. `recommend_staff` requires `opd_hours` as a positional/keyword argument; `generate_report` in `report.py` supplies the `8.0` default. |
+| `avg_service_time_min` | Required (Dynamic) | From historical data (`15.0` fallback in `report.py`) | Average doctor consultation duration in minutes. |
 | `p_adult` | `0.50` | Configurable (50%) | Proportion of consultation patients routed to Adult Clinic. |
 | `p_pedia` | `0.50` | Configurable (50%) | Proportion of consultation patients routed to Pediatric Clinic. |
 | `p_consultation` | `0.65` | Configurable (65%) | Proportion of total outpatients requiring doctor consultation (vs specialized stations). |
@@ -350,7 +369,7 @@ The function `recommend_staff(...)` computes the minimum number of doctors and c
 
 ## 7. Master Report Aggregation and JSON Sanitization
 
-Located in [analytics/report.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/report.py).
+Located in [analytics/report.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/report.py).
 
 ### 7.1 Aggregation Workflow (`generate_report`)
 1. Checks for empty input DataFrame; if empty, returns `_empty_report()`.
@@ -367,6 +386,6 @@ The `convert_to_native` function recursively walks every dictionary, list, and t
 - Converts `np.integer`, `np.int64`, `np.int32` to standard Python `int`.
 - Converts `np.floating`, `np.float64`, `np.float32` to standard Python `float`.
 - Sanitizes any `math.isnan(val)` or `math.isinf(val)` to `None` (which serializes as valid JSON `null`).
-- Converts `pd.NA` and `pd.NaT` to `None`.
+- Converts `pd.NA` (checked via `obj is pd.NA`) to `None`.
 - Converts `np.bool_` to Python `bool`.
 - Converts `np.ndarray` and `pd.Series` to standard Python lists.

@@ -49,7 +49,7 @@ font-size: clamp(min, preferred, max);
 
 ### Example 1: Global Typography Scale
 
-To increase font sizes across all kiosk screens at once, edit [constants/kiosk.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/constants/kiosk.ts).
+To increase font sizes across all kiosk screens at once, edit [constants/kiosk.ts](file:///home/jensen/Github-Repositories/heart-check-phc/constants/kiosk.ts).
 
 Scale all three parameters proportionally:
 
@@ -102,17 +102,17 @@ Use this lookup table to locate the exact style file for each screen:
 
 | Screen / Feature | Style File | What to Adjust |
 | :--- | :--- | :--- |
-| **Global Scale (All Screens)** | [kiosk.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/constants/kiosk.ts) | `kioskTypography` object (`pageTitle`, `cardTitle`, `buttonText`, `instructionPrimary`). |
-| **Idle Slideshow Prompt** | [idleRedirect.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/constants/idleRedirect.ts) | `IdleRedirectStyle.tapTitle`, `IdleRedirectStyle.tapSubtitle`, and `IdleRedirectStyle.tapPromptBadge`. |
-| **New vs. Old Patient Selection** | [patientTypeCards.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/kiosk-new-old-selection/constants/patientTypeCards.ts) | `PatientTypeCardsStyle.title`, `PatientTypeCardsStyle.subtitle`, and `PatientTypeCardsStyle.badge`. |
-| **Patient Greetings Banner** | [patientTypeBanner.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/kiosk-new-old-selection/constants/patientTypeBanner.ts) | `PatientTypeBannerStyle.title` and `PatientTypeBannerStyle.subtitle`. |
-| **Category Selection (Adult/Pedia)** | [categoryCards.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/category-selection/constants/categoryCards.ts) | `CategoryCardsStyle.title` and `CategoryCardsStyle.subtitle`. |
-| **Services Menu Selection** | [servicesCards.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/kiosk-services/constants/servicesCards.ts) | `ServicesCardsStyle.title`, `ServicesCardsStyle.subtitle`, and `ServicesCardsStyle.badge`. |
-| **Cubicle & Counter Selection** | [cubicleCard.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/kiosk-cubicle-selection/constants/cubicleCard.ts) | `CubicleCardStyle.title` and `CubicleCardStyle.badge`. |
-| **On-Screen Numeric Keypad** | [smsNumPad.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/sms-input/constants/smsNumPad.ts) | `SMSNumPadStyle.key` and `SMSNumPadStyle.button`. |
-| **Phone Number Display** | [smsPhoneInput.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/sms-input/constants/smsPhoneInput.ts) | `SMSPhoneInputStyle.digits` and `SMSPhoneInputStyle.prefix`. |
-| **Queue Ticket Print Screen** | [queuePrintTicket.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/queue-print/constants/queuePrintTicket.ts) | `QueuePrintTicketStyle.queueNumber`, `serviceTitle`, and `notice`. |
-| **Kiosk Bottom Bar (Time & Date)** | [kioskHeader.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/kiosk/pages/kiosk-services/constants/kioskHeader.ts) | `KioskHeaderStyle.brandPrimary`, `brandAccent`, `time`, and `date`. |
+| **Global Scale (All Screens)** | [kiosk.ts](file:///home/jensen/Github-Repositories/heart-check-phc/constants/kiosk.ts) | `kioskTypography` object (`pageTitle`, `cardTitle`, `buttonText`, `instructionPrimary`). |
+| **Idle Slideshow Prompt** | [idleRedirect.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/constants/idleRedirect.ts) | `IdleRedirectStyle.tapTitle`, `IdleRedirectStyle.tapSubtitle`, and `IdleRedirectStyle.tapPromptBadge`. |
+| **New vs. Old Patient Selection** | [patientTypeCards.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/kiosk-new-old-selection/constants/patientTypeCards.ts) | `PatientTypeCardStyle.cardTitle`, `PatientTypeCardStyle.cardSubtitle`, and `patientTypeCardTypography`. |
+| **Patient Greetings Banner** | [patientTypeBanner.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/kiosk-new-old-selection/constants/patientTypeBanner.ts) | `PatientTypeBannerStyle.title` and `PatientTypeBannerStyle.subtitle`. |
+| **Category Selection (Adult/Pedia)** | [categoryCards.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/category-selection/constants/categoryCards.ts) | `CategoryCardsStyle.title` and `CategoryCardsStyle.subtitle`. |
+| **Services Menu Selection** | [kioskServices.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/kiosk-services/constants/kioskServices.ts) | `KioskServicesCardStyle` (`title`, `subtitle`) and `kioskServicesTypography`. |
+| **Cubicle & Counter Selection** | [cubicleCard.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/kiosk-cubicle-selection/constants/cubicleCard.ts) | `CubicleCardStyle` (`title`, `doctorName`) and `cubicleCardTypography`. |
+| **On-Screen Numeric Keypad** | [smsNumPad.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/sms-input/constants/smsNumPad.ts) | `SMSNumPadStyle.key` and `SMSNumPadStyle.button`. |
+| **Phone Number Display** | [smsPhoneInput.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/sms-input/constants/smsPhoneInput.ts) | `SMSPhoneInputStyle.digits` and `SMSPhoneInputStyle.prefix`. |
+| **Queue Ticket Print Screen** | [queuePrintTicket.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/queue-print/constants/queuePrintTicket.ts) | `QueuePrintTicketStyle.queueNumber`, `serviceTitle`, and `notice`. |
+| **Kiosk Bottom Bar (Time & Date)** | [kioskHeader.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/kiosk/pages/kiosk-services/constants/kioskHeader.ts) | `KioskHeaderStyle.brandPrimary`, `brandAccent`, `time`, and `date`. |
 
 ---
 

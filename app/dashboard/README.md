@@ -1,6 +1,6 @@
 # Admin Dashboard Domain Developer Guide: Architecture & Where to Edit
 
-**Last Updated:** 2026-10-20
+**Last Updated:** 2026-11-30
 
 This document serves as the authoritative developer guide for maintaining, extending, and modifying the Admin Dashboard module in `app/dashboard/`.
 
@@ -39,8 +39,9 @@ The Admin Dashboard subsystem adheres strictly to the architectural standards de
    - `app/dashboard/page.tsx`: Overview page displaying metrics, queue breakdown, arrival charts, and activity feeds.
    - `app/dashboard/pages/cubicles/`: Real-time cubicle monitoring and consultation tracking.
    - `app/dashboard/pages/patients/`: Patient flow inspection, department distributions, and queue auditing.
-   - `app/dashboard/pages/import/`: Graphical drag-and-drop file ingestion interface for PHC workbooks (.xls, .xlsx) and CSV datasets.
-   - `app/dashboard/pages/analytics/`: Computational bottleneck forecasting, ARIMA modeling, and Excel export.
+   - `app/dashboard/pages/import/`: Graphical drag-and-drop file ingestion interface for PHC workbooks (`.xls`, `.xlsx`) and CSV datasets.
+   - `app/dashboard/pages/export/`: Full-screen clinical workbook export workstation for PHC Time and Motion Analysis `.xlsx` and `.csv` downloads.
+   - `app/dashboard/pages/analytics/`: Computational bottleneck forecasting, Linear Regression, and ARIMA modeling.
 
 5. **Zero-Latency Realtime Streaming & Degraded Polling Fallback:**
    - **Instant In-Memory Updates:** Overview KPI cards, live queue table, ticket status breakdown, and department overview derive updates instantaneously from incoming Supabase Realtime `postgres_changes` payloads (INSERT, UPDATE, DELETE) with zero network delay.
@@ -60,20 +61,21 @@ The Admin Dashboard subsystem adheres strictly to the architectural standards de
 ## 2. "Where to Edit" Quick Reference Matrix
 
 | Goal / Intended Change | Where to Edit |
-| **Change centralized theme tokens, neutral dark mode palette (#0d0d0d, #141414, #1a1a1a, #242424, #2e2e2e), or sizing tokens** | [themeTokens.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/constants/themeTokens.ts) |
-| **Change base dashboard background color or shell wrapper** | [DashboardBg.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/components/backgrounds/DashboardBg.tsx) |
-| **Change global semantic surface, muted, line, or shadow tokens** | [globals.css](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/globals.css) / [themes.js](file:///home/jensen/Github-Repositories/Heart_Check_PHC/constants/themes.js) |
+| :--- | :--- |
+| **Change centralized theme tokens, neutral dark mode palette (#0d0d0d, #141414, #1a1a1a, #242424, #2e2e2e), or sizing tokens** | [themeTokens.ts](file:///home/jensen/Github-Repositories/heart-check-phc/constants/themeTokens.ts) |
+| **Change base dashboard background color or shell wrapper** | [DashboardBg.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/components/backgrounds/DashboardBg.tsx) |
+| **Change global semantic surface, muted, line, or shadow tokens** | [globals.css](file:///home/jensen/Github-Repositories/heart-check-phc/app/globals.css) / [themes.js](file:///home/jensen/Github-Repositories/heart-check-phc/constants/themes.js) |
 | **Change sidebar layout, colors, active highlights, or border styles** | [dashNavStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/dashNavStyles.ts) / [styles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/styles.ts) (`DASH.sidebar`) |
 | **Change sidebar navigation links, route groups, icons, or labels** | [navigation.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/navigation.ts) (`DASHBOARD_NAV_GROUPS`) |
 | **Change sidebar navigation text copy, brand titles, or category titles** | [dashNavTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/dashNavTexts.ts) |
 | **Change left sidebar rail component or mobile drawer behavior** | [DashSideNavigation.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/DashSideNavigation.tsx) |
-| **Change header search box component, dropdown presentation, or palette** | [HeaderSearch.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/components/navigation/HeaderSearch.tsx) |
-| **Change header search text copy, placeholders, aria labels, or category headers** | [headerSearchTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/headerSearchTexts.ts) / [content.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/content.ts) |
-| **Change header search styles, status badges, dropdown dimensions, or keycaps** | [headerSearchStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/headerSearchStyles.ts) / [styles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/styles.ts) |
-| **Change header search query debouncing, Supabase lookup, or keyboard shortcuts** | [useHeaderSearch.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/hooks/useHeaderSearch.ts) |
-| **Change notification texts, message templates, tags, or filter labels** | [notificationTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/notificationTexts.ts) |
-| **Change notification dropdown styles, severity colors, borders, or layout** | [notificationStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/notificationStyles.ts) |
-| **Change system bottleneck and operational notification controller logic, polling, or thresholds** | [useBottleneckNotifications.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/hooks/useBottleneckNotifications.ts) |
+| **Change header search box component, dropdown presentation, or palette** | [HeaderSearch.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/HeaderSearch.tsx) |
+| **Change header search text copy, placeholders, aria labels, or category headers** | [headerSearchTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/headerSearchTexts.ts) / [content.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/content.ts) |
+| **Change header search styles, status badges, dropdown dimensions, or keycaps** | [headerSearchStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/headerSearchStyles.ts) / [styles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/styles.ts) |
+| **Change header search query debouncing, Supabase lookup, or keyboard shortcuts** | [useHeaderSearch.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/hooks/useHeaderSearch.ts) |
+| **Change notification texts, message templates, tags, or filter labels** | [notificationTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/notificationTexts.ts) |
+| **Change notification dropdown styles, severity colors, borders, or layout** | [notificationStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/notificationStyles.ts) |
+| **Change system bottleneck and operational notification controller logic, polling, or thresholds** | [useBottleneckNotifications.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/hooks/useBottleneckNotifications.ts) |
 | **Change bottleneck notification dropdown component, filter tabs, or action handlers** | [NotificationDropdown.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/NotificationDropdown.tsx) |
 | **Change overview metric cards, tones, and status colors** | [styles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/styles.ts) (`TONES`, `DASH.metric`) |
 | **Change overview card labels, welcome greetings, or activity text** | [content.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/content.ts) |
@@ -103,13 +105,13 @@ The Admin Dashboard subsystem adheres strictly to the architectural standards de
 | **Change patients page text copy, filters, and column titles** | [patientsTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/patients/constants/patientsTexts.ts) |
 | **Change analytics page styles, forecast pills, and modal styling** | [analytics.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/analytics/constants/analytics.ts) |
 | **Change analytics text copy, algorithm labels, and export modal copy** | [analyticsTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/analytics/constants/analyticsTexts.ts) |
-| **Change excel export modal specification, dropdowns, and date filters** | [ExportExcelModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/analytics/components/ExportExcelModal.tsx) |
-| **Change import page drag-and-drop dropzone, staged files, preview modal, or formats** | [import/README.md](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/README.md) / [useFileImport.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/hooks/useFileImport.ts) |
-| **Change import text copy, format guidelines, and error messages** | [importTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/constants/importTexts.ts) |
-| **Change import styles, solid surfaces, and dropzone hover active state** | [importStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/constants/importStyles.ts) |
-| **Change export page date browser, mode selection, specification preview, or download history** | [export/README.md](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/README.md) / [useFileExport.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/hooks/useFileExport.ts) |
-| **Change export text copy, column descriptions, and compliance formula labels** | [exportTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/constants/exportTexts.ts) |
-| **Change export styles, solid surfaces, date chips, and specification cards** | [exportStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/constants/exportStyles.ts) |
+| **Change legacy excel export modal specification, dropdowns, and date filters** | [ExportExcelModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/analytics/components/ExportExcelModal.tsx) |
+| **Change import page drag-and-drop dropzone, staged files, preview modal, or formats** | [import/README.md](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/README.md) / [useFileImport.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/hooks/useFileImport.ts) |
+| **Change import text copy, format guidelines, and error messages** | [importTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/constants/importTexts.ts) |
+| **Change import styles, solid surfaces, and dropzone hover active state** | [importStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/constants/importStyles.ts) |
+| **Change export page date browser, mode selection, specification preview, or download history** | [export/README.md](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/README.md) / [useFileExport.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/hooks/useFileExport.ts) |
+| **Change export text copy, column descriptions, and compliance formula labels** | [exportTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/constants/exportTexts.ts) |
+| **Change export styles, solid surfaces, date chips, and specification cards** | [exportStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/constants/exportStyles.ts) |
 
 ---
 
@@ -179,11 +181,12 @@ app/dashboard/
 ├── pages/                                 # Canonical sub-route implementations
 │   ├── analytics/                         # Analytics and forecasting module
 │   ├── cubicles/                          # Cubicle monitoring module
+│   ├── export/                            # Dedicated Excel & CSV workbook export workstation
+│   ├── import/                            # Graphical drag-and-drop dataset import workstation
 │   ├── overview/                          # Overview route forwarding
 │   │   ├── loading.tsx                    # Overview route loading boundary
 │   │   └── page.tsx                       # Overview route entrypoint
 │   └── patients/                          # Patient queue inspection module
-├── analytics/                             # Legacy route forwarding
 ├── cubicles/                              # Legacy route forwarding
 └── patients/                              # Legacy route forwarding
 ```

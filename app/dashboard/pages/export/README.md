@@ -50,28 +50,33 @@ app/dashboard/pages/export/
 
 ## 3. "Where to Edit" Quick Reference Matrix
 
+**Last Updated:** 2026-11-30
+
 | Goal / Intended Change | Where to Edit |
-| --- | --- |
-| **Change text copy, instructions, labels, formula descriptions, or error messages** | [exportTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/constants/exportTexts.ts) |
-| **Change visual styles, solid surfaces, border colors, button themes, or active chips** | [exportStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/constants/exportStyles.ts) |
-| **Change clinical service options, date modes, rolling ranges, or column specifications** | [export.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/constants/export.ts) |
-| **Change date polling logic, export fetch parameters, AbortController timeouts, or history caching** | [useFileExport.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/hooks/useFileExport.ts) |
-| **Change top header banner, navigation links, or cache refresh button** | [ExportHeader.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportHeader.tsx) |
-| **Change dataset KPI telemetry summary cards** | [ExportTelemetryCards.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportTelemetryCards.tsx) |
-| **Change mode selection tabs, service dropdown, or format radio cards** | [ExportOptionsBar.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportOptionsBar.tsx) |
-| **Change date chip grid, month cards, or date search filter** | [ExportDateBrowser.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportDateBrowser.tsx) |
-| **Change workbook specification preview, column list, compliance block, or download button** | [ExportPreviewCard.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportPreviewCard.tsx) |
-| **Change session downloads history table columns, re-download trigger, or status badges** | [ExportHistoryList.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportHistoryList.tsx) |
-| **Change post-download confirmation banner, metrics display, or deep-link buttons** | [ExportResultsBanner.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportResultsBanner.tsx) |
-| **Change hospital standards explanation or guideline sections** | [ExportFormatGuide.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/export/components/ExportFormatGuide.tsx) |
-| **Change openpyxl workbook generator, cell merges, styles, or formulas on backend** | [export.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/export.py) |
-| **Change FastAPI `/api/export-excel` or `/api/available-export-dates` routes** | [main.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py) |
-| **Change sidebar navigation link, route definition, or active link matching** | [navigation.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/navigation.ts) / [DashSideNavigation.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/components/navigation/DashSideNavigation.tsx) |
-| **Change top header breadcrumbs for Export Data** | [DashboardHeader.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/components/navigation/DashboardHeader.tsx) / [dashNavTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/dashNavTexts.ts) |
+| :--- | :--- |
+| **Change text copy, instructions, labels, formula descriptions, or error messages** | [exportTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/constants/exportTexts.ts) |
+| **Change visual styles, solid surfaces, border colors, button themes, or active chips** | [exportStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/constants/exportStyles.ts) |
+| **Change clinical service options, date modes, rolling ranges, or column specifications** | [export.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/constants/export.ts) |
+| **Change date polling logic, Supabase Bearer JWT auth, export fetch parameters, AbortController timeouts, or history caching** | [useFileExport.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/hooks/useFileExport.ts) |
+| **Change top header banner, navigation links, or cache refresh button** | [ExportHeader.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportHeader.tsx) |
+| **Change dataset KPI telemetry summary cards** | [ExportTelemetryCards.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportTelemetryCards.tsx) |
+| **Change mode selection tabs, service dropdown, or format radio cards** | [ExportOptionsBar.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportOptionsBar.tsx) |
+| **Change date chip grid, month cards, or date search filter** | [ExportDateBrowser.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportDateBrowser.tsx) |
+| **Change workbook specification preview, column list, compliance block, or download button** | [ExportPreviewCard.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportPreviewCard.tsx) |
+| **Change session downloads history table columns, re-download trigger, or status badges** | [ExportHistoryList.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportHistoryList.tsx) |
+| **Change post-download confirmation banner, metrics display, or deep-link buttons** | [ExportResultsBanner.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportResultsBanner.tsx) |
+| **Change hospital standards explanation or guideline sections** | [ExportFormatGuide.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/export/components/ExportFormatGuide.tsx) |
+| **Change openpyxl workbook generator, cell merges, styles, or formulas on backend** | [export.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/export.py) |
+| **Change FastAPI `/api/export-excel` or `/api/available-export-dates` routes** | [main.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py) |
+| **Change sidebar navigation link, route definition, or active link matching** | [navigation.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/navigation.ts) / [DashSideNavigation.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/DashSideNavigation.tsx) |
+| **Change top header breadcrumbs for Export Data** | [DashboardHeader.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/DashboardHeader.tsx) / [dashNavTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/dashNavTexts.ts) |
 
 ---
 
-## 4. Hospital Workbook Architecture Specification
+## 4. Hospital Workbook Architecture & Authentication Specification
+
+- **Supabase Bearer JWT Auth (`useFileExport.ts`):** All calls to `/api/available-export-dates` and `/api/export-excel` retrieve the active Supabase session access token via `supabase.auth.getSession()` and transmit `Authorization: Bearer <access_token>` so the FastAPI backend enforces administrative role authorization and prevents unauthenticated dataset exports.
+- **Privacy Compliance (RA 10173):** Exported analytical workbooks never include patient full names or raw contact phone numbers.
 
 ```
 [PHILIPPINE HEART CENTER - OUT-PATIENT DIVISION - TIME AND MOTION ANALYSIS]

@@ -2,7 +2,7 @@
 
 Mandatory architectural rules, safety boundaries, and operational guidelines for the Heart Check PHC repository.
 
-**Last Updated:** 2026-10-25
+**Last Updated:** 2026-11-30
 
 For high-level system specifications and architecture:
 - **Master Index & Navigation:** [brain/INDEX.md](./brain/INDEX.md)
@@ -26,7 +26,7 @@ Security is non-negotiable across all code writes and edits:
 
 ## Code Quality, Readability & Type Safety Standards
 
-1. **Strict TypeScript & Zero Unsafe Assertions:** Prohibit `any`, blind `as` casting, and `!` non-null assertions on nullable database/API fields. Parse external inputs (API request bodies, query params, Supabase outputs) from `unknown` using runtime type guards or Zod schemas.
+1. **Strict TypeScript & Zero Unsafe Assertions:** Prohibit `any`, blind `as` casting, and `!` non-null assertions on nullable database/API fields. Parse external inputs (API request bodies, query params, Supabase outputs) from `unknown` using runtime type guards (or schema validators if introduced).
 2. **Guard Clauses & Maximum 3 Nesting Levels:** Flatten nested control flow (`if/else`, loops, try/catch) using early returns and guard clauses. Nesting must not exceed 3 levels.
 3. **Complexity Limits & Component Decomposition:**
    - Production files target <= 250 lines (maximum 350 lines); functions target <= 40 lines (maximum 60 lines).

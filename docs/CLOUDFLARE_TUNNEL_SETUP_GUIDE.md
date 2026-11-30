@@ -98,7 +98,7 @@ Quick Tunnels do not require an account or domain. Cloudflare assigns a random p
 
 3. Note on Quick Tunnels:
    - The URL changes every time the process stops and restarts.
-   - Whenever the URL changes, you must update `NEXT_PUBLIC_API_URL` and `INTERNAL_API_URL` in your `.env.local` or hosting configuration.
+   - Whenever the URL changes, you must update `INTERNAL_API_URL` in your `.env.local` or hosting configuration (leave `NEXT_PUBLIC_API_URL` empty so browser requests use same-origin Next.js rewrites).
 
 ---
 
@@ -122,7 +122,7 @@ A Named Tunnel provides a permanent, static URL (e.g., `https://api.yourdomain.c
    - **Subdomain:** `api` (or preferred name)
    - **Domain:** Select your domain from the dropdown
    - **Type:** `HTTP`
-   - **URL:** `localhost:8000`
+   - **URL:** `127.0.0.1:8000` (matching `python_backend/run.py`)
 8. Click **Save tunnel**. Your backend will now be live at `https://api.yourdomain.com`.
 
 ---
@@ -134,8 +134,8 @@ In `python_backend/main.py`, the backend checks the `ALLOWED_ORIGINS` environmen
 In `.env.local`, ensure your frontend domains are listed (separated by commas):
 
 ```env
-# Include both local development origins and your production Vercel domain
-ALLOWED_ORIGINS=http://localhost:3000,https://heart-check-phc.vercel.app
+# Include local HTTP/HTTPS development origins and your production Vercel domain
+ALLOWED_ORIGINS=https://localhost,http://localhost:3000,https://heart-check-phc.vercel.app
 ```
 
 Restart your Python backend after making changes to `.env.local`.
@@ -144,15 +144,23 @@ Restart your Python backend after making changes to `.env.local`.
 
 ## Step 5: Configure Next.js Environment Variables
 
-Next.js communicates with the Python backend via route rewrites and client requests. Configure the following variables in `.env.local` (and in your Vercel Project Settings for production):
+Next.js proxies analytics, export, and import calls to the Python backend via server-side route rewrites defined in `next.config.ts`. Configure the following variables in `.env.local` (and in your Vercel Project Settings for production):
 
 ```env
 # Must include https:// and must NOT have a trailing slash
 INTERNAL_API_URL=https://<your-tunnel-subdomain>.trycloudflare.com
-NEXT_PUBLIC_API_URL=https://<your-tunnel-subdomain>.trycloudflare.com
+
+# Keep empty so browser requests use same-origin Next.js rewrites and satisfy CSP
+NEXT_PUBLIC_API_URL=
 ```
 
-*(If using Option B, replace with your custom domain: `https://api.yourdomain.com`).*
+*(If using Option B, set `INTERNAL_API_URL` to your custom domain: `https://api.yourdomain.com`).*
+
+### Critical Requirement: CSP `connect-src` Compliance
+Both `next.config.ts` and `Caddyfile` enforce a strict Content Security Policy restricting browser `fetch()` targets to:
+`connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.deepgram.com`
+
+Because external tunnel domains are not in `connect-src`, setting `NEXT_PUBLIC_API_URL` to a Cloudflare Tunnel URL will cause the browser to block direct client-side requests with a CSP violation. Always point `INTERNAL_API_URL` to the tunnel URL and leave `NEXT_PUBLIC_API_URL` empty so browser requests stay same-origin (`'self'`) through Next.js rewrites—unless you explicitly add your tunnel origin to `connect-src` in both `next.config.ts` and `Caddyfile`.
 
 ### Critical Requirement: Protocol Prefix
 Next.js route rewrites in `next.config.ts` require external destinations to begin explicitly with `http://` or `https://`:
