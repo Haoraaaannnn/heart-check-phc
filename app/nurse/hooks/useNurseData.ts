@@ -61,6 +61,7 @@ export interface UseNurseDataReturn {
   assignedCubicles: AssignedNurseCubicle[];
   stationDirectory: AssignedNurseCubicle[];
   assignedServices: string[];
+  userRole: string;
   setAssignedPatients: React.Dispatch<React.SetStateAction<Patient[]>>;
   setWithDoctorPatients: React.Dispatch<React.SetStateAction<Patient[]>>;
   setCarryoutPatients: React.Dispatch<React.SetStateAction<Patient[]>>;
@@ -89,6 +90,7 @@ export function useNurseData({ showAllScreening = false }: { showAllScreening?: 
   const [assignedCubicles, setAssignedCubicles] = useState<AssignedNurseCubicle[]>([]);
   const [stationDirectory, setStationDirectory] = useState<AssignedNurseCubicle[]>([]);
   const [assignedServices, setAssignedServices] = useState<string[]>([]);
+  const [userRole, setUserRole] = useState<string>('');
 
   // Cached cubicle and service discovery to avoid redundant SQL queries on every poll tick
   const cachedCubicleNumsRef = useRef<string[]>([]);
@@ -191,7 +193,8 @@ export function useNurseData({ showAllScreening = false }: { showAllScreening?: 
       return cachedCubicleNumsRef.current;
     }
 
-    userRoleRef.current = user.role || '';
+    userRoleRef.current = (user.role || '').toLowerCase().trim();
+    setUserRole(userRoleRef.current);
     let cubiclesToFetch: AssignedNurseCubicle[] = [];
     let finalServices: string[] = [];
 
@@ -263,6 +266,19 @@ export function useNurseData({ showAllScreening = false }: { showAllScreening?: 
           .select('id, cubicleNum, category, room, subcategory, doctorId')
           .in('id', cubicleIds);
         cubiclesToFetch = (explicitCubicles || []) as AssignedNurseCubicle[];
+      } else if (userRoleRef.current === 'doctor') {
+        const { data: docRow } = await supabase
+          .from('doctors')
+          .select('id')
+          .eq('auth_id', session.user.id)
+          .maybeSingle();
+        if (docRow?.id) {
+          const { data: doctorCubicles } = await supabase
+            .from('cubicle')
+            .select('id, cubicleNum, category, room, subcategory, doctorId')
+            .eq('doctorId', docRow.id);
+          cubiclesToFetch = (doctorCubicles || []) as AssignedNurseCubicle[];
+        }
       } else if (effectiveServices.length > 0) {
         // Service permission alone never expands the owned-station list.
         const { data: categoryCubicles } = await supabase
@@ -354,6 +370,10 @@ export function useNurseData({ showAllScreening = false }: { showAllScreening?: 
             if (Array.isArray(json.effectiveServices)) {
               cachedAssignedServicesRef.current = json.effectiveServices;
               setAssignedServices(json.effectiveServices);
+            }
+            if (typeof json.userRole === 'string') {
+              userRoleRef.current = json.userRole;
+              setUserRole(json.userRole);
             }
             if (Array.isArray(json.cubicles)) {
               const ownedStations = parseNurseStations(json.cubicles);
@@ -607,6 +627,7 @@ export function useNurseData({ showAllScreening = false }: { showAllScreening?: 
     assignedCubicles,
     stationDirectory,
     assignedServices,
+    userRole,
     setAssignedPatients,
     setWithDoctorPatients,
     setCarryoutPatients,

@@ -119,6 +119,29 @@ test('Doctor options read station lists concurrently and resolve names in one se
     error => /Unable to load/.test(error.message) && !error.message.includes('private diagnostic'));
 });
 
+test('Doctor options include active doctor-assigned cubicles even when cubicle_selector has no matching link', async () => {
+  const unlinkedStation = { cubicleNum: 'Consultation R3 C9', category: 'Consultation', subcategory: 'Adult', doctorId: 'doc-99' };
+  const source = { from(table) {
+    return {
+      select() { return this; }, order() { return this; }, eq() { return this; },
+      abortSignal: async () => table === 'cubicle_selector'
+        ? { data: [], error: null }
+        : { data: [unlinkedStation], error: null },
+    };
+  } };
+  const directory = { from() {
+    return {
+      select() { return this; }, in() { return this; }, eq() { return this; },
+      abortSignal: async () => ({ data: [{ id: 'doc-99', full_name: 'Dr. Unlinked Account' }], error: null }),
+    };
+  } };
+  const api = load('app/kiosk/lib/loadDoctorOptions.ts');
+  const result = await api.loadDoctorOptions({ db: source, directory, service: 'Consultation', subcategory: 'Adult', signal: new AbortController().signal });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].doctorName, 'Dr. Unlinked Account');
+  assert.equal(result[0].cubicles[0].cubicle.cubicleNum, 'Consultation R3 C9');
+});
+
 test('Navigation completion includes query changes and same-route taps do not start a stuck overlay', () => {
   let search = 'type=new'; let hides = 0; let shows = 0; const ref = {}; let listener;
   const indicator = load('app/kiosk/components/KioskRouteChangeIndicator.tsx', {

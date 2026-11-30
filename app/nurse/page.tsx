@@ -86,6 +86,7 @@ export default function NursePage() {
 
   // Station Configuration State
   const {
+    userRole: stationUserRole,
     assignment: stationAssignment,
     savedConfiguration,
     counters: availableCounters,
@@ -112,6 +113,7 @@ export default function NursePage() {
     assignmentStatus,
     assignedCubicles,
     stationDirectory,
+    userRole: nurseUserRole,
     setAssignedPatients,
     setWithDoctorPatients,
     setCarryoutPatients,
@@ -286,6 +288,8 @@ export default function NursePage() {
   const displayedStations = viewStations.filter(station => (!selectedCategory || station.category === selectedCategory) &&
     (!selectedCubicleNum || station.cubicleNum === selectedCubicleNum));
 
+  const isDoctorRole = stationUserRole === 'doctor' || nurseUserRole === 'doctor';
+
   // Loading State Render
   if (checking || isLoading || startupError) {
     return <WorkstationLoading title={nurseTexts.loadingDashboard} error={checking ? undefined : startupError}
@@ -369,7 +373,7 @@ export default function NursePage() {
           onDismissNotification={dismissNotification}
           onClearAllNotifications={clearAll}
           claimedCubicleId={stationAssignment.cubicleId}
-          onOpenStationModal={() => setShowStationModal(true)}
+          onOpenStationModal={isDoctorRole ? undefined : () => setShowStationModal(true)}
         />
 
         <NurseBreakControls selectedCubicleNum={selectedCubicleNum} />
@@ -405,18 +409,22 @@ export default function NursePage() {
           <div className="flex-1 flex items-center justify-center p-8">
             <div className="rounded-3xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/30 p-8 text-center shadow-sm max-w-md">
               <h2 className="text-lg font-bold text-slate-900 dark:text-[#f5f5f5]">
-                {nurseTexts.unassignedTitle}
+                {isDoctorRole ? 'Awaiting cubicle assignment' : nurseTexts.unassignedTitle}
               </h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-[#a3a3a3] leading-relaxed">
-                {nurseTexts.unassignedDesc}
+                {isDoctorRole
+                  ? 'No cubicle is assigned to your doctor account yet. Please wait for Transfer or an administrator to assign your cubicle.'
+                  : nurseTexts.unassignedDesc}
               </p>
-              <button
-                type="button"
-                onClick={() => setShowStationModal(true)}
-                className="mt-5 px-5 py-2.5 rounded-xl bg-[#a8071a] text-white font-bold text-xs hover:bg-[#850615] transition cursor-pointer shadow-xs"
-              >
-                Configure Station
-              </button>
+              {!isDoctorRole && (
+                <button
+                  type="button"
+                  onClick={() => setShowStationModal(true)}
+                  className="mt-5 px-5 py-2.5 rounded-xl bg-[#a8071a] text-white font-bold text-xs hover:bg-[#850615] transition cursor-pointer shadow-xs"
+                >
+                  Configure Station
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -486,7 +494,7 @@ export default function NursePage() {
       )}
 
       {/* Station Configuration Modal */}
-      {showStationModal && (
+      {!isDoctorRole && showStationModal && (
         <StationSetupModal
           isOpen={showStationModal}
           onClose={() => setShowStationModal(false)}

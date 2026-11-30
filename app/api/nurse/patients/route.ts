@@ -267,6 +267,7 @@ export async function GET(request: Request) {
     cubicles,
     viewCubicles: showAllScreening ? stationDirectory.filter(station => screeningServices.includes(station.category)) : cubicles,
     effectiveServices,
+    userRole: user.role.toLowerCase(),
   }, { headers: { 'Cache-Control': 'no-store' } });
 }
 

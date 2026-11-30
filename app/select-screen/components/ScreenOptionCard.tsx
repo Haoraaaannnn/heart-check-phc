@@ -29,6 +29,8 @@ interface ScreenOptionCardProps {
   assignedCubicleNum?: string | null;
   /** Configured service category subscriptions for the station. */
   assignedServices?: string[];
+  /** Whether the user is a doctor whose cubicle is strictly assigned by Transfer. */
+  isDoctorLocked?: boolean;
   /** Callback fired to launch station configuration modal. */
   onOpenStationModal?: (workstation: 'registration' | 'nurse') => void;
 }
@@ -44,6 +46,7 @@ export default function ScreenOptionCard({
   assignedCounter,
   assignedCubicleNum,
   assignedServices = [],
+  isDoctorLocked = false,
   onOpenStationModal,
 }: ScreenOptionCardProps) {
   const router = useRouter();
@@ -61,13 +64,14 @@ export default function ScreenOptionCard({
 
   const isRegistration = option.id === 'transfer';
   const isNurse = option.id === 'nurse';
+  const isAwaitingDoctorAssignment = isNurse && isDoctorLocked && !assignedCubicleNum;
 
   const hasConfiguredStation =
     (isRegistration && assignedCounter != null) ||
     (isNurse && assignedCubicleNum != null);
 
   const handlePrimaryAction = async () => {
-    if (navigating) return;
+    if (navigating || isAwaitingDoctorAssignment) return;
 
     // If workstation requires initial setup and has no saved desk, open setup modal
     if (isRegistration && !assignedCounter && onOpenStationModal) {
@@ -75,7 +79,7 @@ export default function ScreenOptionCard({
       return;
     }
 
-    if (isNurse && !assignedCubicleNum && onOpenStationModal) {
+    if (isNurse && !assignedCubicleNum && !isDoctorLocked && onOpenStationModal) {
       onOpenStationModal('nurse');
       return;
     }
@@ -105,7 +109,9 @@ export default function ScreenOptionCard({
   } else if (isNurse) {
     buttonLabel = assignedCubicleNum
       ? `Launch Cubicle ${assignedCubicleNum}`
-      : 'Set Up Cubicle & Enter';
+      : isDoctorLocked
+        ? 'Awaiting Transfer Assignment'
+        : 'Set Up Cubicle & Enter';
   }
 
   return (
@@ -159,8 +165,8 @@ export default function ScreenOptionCard({
         <button
           type="button"
           onClick={handlePrimaryAction}
-          disabled={navigating}
-          className={S.button}
+          disabled={navigating || isAwaitingDoctorAssignment}
+          className={`${S.button} disabled:opacity-60 disabled:cursor-not-allowed`}
         >
           {navigating ? (
             <>
@@ -170,13 +176,22 @@ export default function ScreenOptionCard({
           ) : (
             <>
               <span>{buttonLabel}</span>
-              <i className="bx bx-right-arrow-alt text-base" />
+              {!isAwaitingDoctorAssignment && <i className="bx bx-right-arrow-alt text-base" />}
             </>
           )}
         </button>
 
+        {/* Doctor assignment lock notice */}
+        {isNurse && isDoctorLocked && (
+          <p className="text-center text-[11px] font-medium text-slate-500 dark:text-[#a3a3a3]">
+            {assignedCubicleNum
+              ? 'Assigned via Transfer. Your cubicle cannot be changed here.'
+              : 'Ask Transfer or an administrator to assign your doctor account to a cubicle.'}
+          </p>
+        )}
+
         {/* Secondary Change Desk / Services Trigger */}
-        {(isRegistration || isNurse) && onOpenStationModal && (
+        {(isRegistration || (isNurse && !isDoctorLocked)) && onOpenStationModal && (
           <button
             type="button"
             onClick={() => onOpenStationModal(isRegistration ? 'registration' : 'nurse')}

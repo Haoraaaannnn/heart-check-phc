@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   try {
     const access = await authorize(request);
     if (!access.ok) return access.response;
-    if (access.admin || access.role === 'nurse' || access.role === 'doctor') {
+    if (access.admin || access.role === 'nurse' || access.role === 'doctor' || access.role === 'registration' || access.role === 'staff') {
       await syncDoctorAccounts({ db: access.db, ...(access.role === 'doctor' ? { authId: access.authId } : {}) });
     }
     const [doctorsRes, userCubiclesRes, doctorUsersRes] = await Promise.all([
@@ -128,12 +128,10 @@ async function assignDoctor(options: { db: SupabaseClient; body: Record<string, 
     return { ok: false, error: 'Invalid cubicle or physician identifier.' };
   }
 
-  // 1. Check if cubicle is actively in use by a logged-in account in user_cubicles
-  const { data: cubicleOccupant } = await db
-    .from('user_cubicles')
-    .select('cubicle_id, user_id, users(id, username, auth_id)')
-    .eq('cubicle_id', body.cubicleId)
-    .maybeSingle();
+  const { data: currentCubicle } = await db.from('cubicle').select('id, doctorId').eq('id', body.cubicleId).maybeSingle();
+  if ('expectedDoctorId' in body && (currentCubicle?.doctorId ?? null) !== (body.expectedDoctorId ?? null)) {
+    return { ok: false, error: 'This cubicle assignment was updated by another user. Refresh and retry.' };
+  }
 
   if (body.doctorId !== null) {
     const doctor = await db.from('doctors').select('id, auth_id, full_name').eq('id', body.doctorId).maybeSingle();
@@ -141,67 +139,19 @@ async function assignDoctor(options: { db: SupabaseClient; body: Record<string, 
 
     let doctorUserId: number | null = null;
     if (doctor.data.auth_id) {
-      const { data: docUser } = await db.from('users').select('id').eq('auth_id', doctor.data.auth_id).maybeSingle();
-      if (docUser?.id && typeof docUser.id === 'number') doctorUserId = docUser.id;
-    }
-
-    // Cannot reassign a cubicle currently occupied by another logged-in user
-    if (cubicleOccupant) {
-      const occupantUser = cubicleOccupant.users as { username?: string; id?: number } | null;
-      if (occupantUser && occupantUser.id !== doctorUserId) {
-        return {
-          ok: false,
-          error: `This cubicle is currently in use by ${occupantUser.username || 'another logged-in account'}. It cannot be assigned while occupied.`,
-        };
+      const { data: docUser } = await db.from('users').select('id, role').eq('auth_id', doctor.data.auth_id).maybeSingle();
+      if (!docUser || String(docUser.role ?? '').toLowerCase().trim() !== 'doctor') {
+        return { ok: false, error: 'Only registered doctor accounts can be assigned to a cubicle.' };
       }
-    }
-
-    // 1 account 1 cubicle: check if this doctor account is already logged into another cubicle
-    if (doctorUserId) {
-      const { data: existingDoctorCubicle } = await db
-        .from('user_cubicles')
-        .select('cubicle_id')
-        .eq('user_id', doctorUserId)
-        .neq('cubicle_id', body.cubicleId)
-        .maybeSingle();
-
-      if (existingDoctorCubicle) {
-        return {
-          ok: false,
-          error: `${doctor.data.full_name} is already logged in to another cubicle. 1 account 1 cubicle restriction applies.`,
-        };
-      }
+      if (typeof docUser.id === 'number') doctorUserId = docUser.id;
     }
 
     // Detach physician from all other cubicles to ensure 1 doctor = 1 station invariant
     await db.from('cubicle').update({ doctorId: null }).eq('doctorId', body.doctorId).neq('id', body.cubicleId);
 
-    // If doctor has an active account, update user_cubicles
+    // Keep user_cubicles reserved for nurse/staff desk claims so doctors never lock out nurses
     if (doctorUserId) {
       await db.from('user_cubicles').delete().eq('user_id', doctorUserId);
-      await db.from('user_cubicles').insert({ user_id: doctorUserId, cubicle_id: body.cubicleId });
-    }
-  } else if (cubicleOccupant) {
-    // Unassigning: check if the occupant is the doctor currently assigned to this cubicle
-    const { data: currentCubicle } = await db.from('cubicle').select('doctorId').eq('id', body.cubicleId).maybeSingle();
-    let currentDoctorUserId: number | null = null;
-    if (currentCubicle?.doctorId) {
-      const { data: curDoc } = await db.from('doctors').select('auth_id').eq('id', currentCubicle.doctorId).maybeSingle();
-      if (curDoc?.auth_id) {
-        const { data: u } = await db.from('users').select('id').eq('auth_id', curDoc.auth_id).maybeSingle();
-        if (u?.id && typeof u.id === 'number') currentDoctorUserId = u.id;
-      }
-    }
-
-    const occupantUser = cubicleOccupant.users as { username?: string; id?: number } | null;
-    if (occupantUser && currentDoctorUserId && occupantUser.id === currentDoctorUserId) {
-      // It is the doctor themselves being unassigned - release user_cubicles so the station is freed
-      await db.from('user_cubicles').delete().eq('cubicle_id', body.cubicleId).eq('user_id', currentDoctorUserId);
-    } else if (occupantUser) {
-      return {
-        ok: false,
-        error: `Cannot unassign this cubicle because ${occupantUser.username || 'a staff member'} is currently logged in.`,
-      };
     }
   }
 

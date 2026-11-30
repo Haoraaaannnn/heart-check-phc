@@ -38,6 +38,8 @@ function SelectScreenContent() {
   const T = SELECT_SCREEN_TEXTS;
 
   const {
+    userRole: stationUserRole,
+    stationLockedByTransfer,
     assignment,
     savedConfiguration,
     counters,
@@ -220,13 +222,15 @@ function SelectScreenContent() {
                 }
 
                 if (opt.id === 'nurse') {
+                  const isDoctorLocked = userRole === 'doctor' || stationUserRole === 'doctor' || stationLockedByTransfer;
                   return (
                     <ScreenOptionCard
                       key={opt.id}
                       option={opt}
                       assignedCubicleNum={assignedCubicle?.cubicleNum ?? null}
                       assignedServices={assignment.services}
-                      onOpenStationModal={(ws) => setSetupWorkstation(ws)}
+                      isDoctorLocked={isDoctorLocked}
+                      onOpenStationModal={isDoctorLocked ? undefined : (ws) => setSetupWorkstation(ws)}
                     />
                   );
                 }
@@ -239,7 +243,7 @@ function SelectScreenContent() {
       </main>
 
       {/* Station Configuration Modal */}
-      {setupWorkstation && (
+      {setupWorkstation && userRole !== 'doctor' && stationUserRole !== 'doctor' && (
         <StationSetupModal
           isOpen={setupWorkstation !== null}
           onClose={() => setSetupWorkstation(null)}

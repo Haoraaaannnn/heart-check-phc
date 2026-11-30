@@ -32,6 +32,7 @@ export interface AvailableCubicle {
   room: number | null;
   subcategory: string | null;
   doctorId: string | null;
+  doctorName?: string | null;
   on_break: boolean;
   occupiedBy: { userId: number; username: string } | null;
 }
@@ -56,6 +57,8 @@ export interface UseStationClaimReturn {
   loading: boolean;
   saving: boolean;
   error: string | null;
+  userRole: string | null;
+  stationLockedByTransfer: boolean;
   assignment: CurrentStationAssignment;
   savedConfiguration: CurrentStationAssignment | null;
   counters: AvailableCounter[];
@@ -80,6 +83,8 @@ export function useStationClaim(): UseStationClaimReturn {
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [stationLockedByTransfer, setStationLockedByTransfer] = useState<boolean>(false);
 
   const [assignment, setAssignment] = useState<CurrentStationAssignment>({
     counter: null,
@@ -118,6 +123,8 @@ export function useStationClaim(): UseStationClaimReturn {
       const data = await res.json();
       if (!mountedRef.current) return;
 
+      setUserRole(typeof data.user?.role === 'string' ? data.user.role.toLowerCase().trim() : null);
+      setStationLockedByTransfer(Boolean(data.stationLockedByTransfer));
       setAssignment(data.currentAssignment || { counter: null, cubicleId: null, services: [] });
       setSavedConfiguration(data.savedConfiguration || null);
       setCounters(data.counters || []);
@@ -145,6 +152,7 @@ export function useStationClaim(): UseStationClaimReturn {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_cubicles' }, () => void refresh())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'counters' }, () => void refresh())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cubicle' }, () => void refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'doctors' }, () => void refresh())
       .subscribe();
 
     const handleFocus = () => void refresh();
@@ -308,6 +316,8 @@ export function useStationClaim(): UseStationClaimReturn {
     loading,
     saving,
     error,
+    userRole,
+    stationLockedByTransfer,
     assignment,
     savedConfiguration,
     counters,

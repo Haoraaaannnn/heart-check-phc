@@ -19,14 +19,17 @@ function stationKey(value: string) { return value.replace(/^cubicle\s*/i, '').tr
 function parseStation(options: { value: unknown; service: string; subcategory?: string }): ActualCubicle | null {
   const { value, service, subcategory } = options;
   if (!record(value) || typeof value.cubicleNum !== 'string' || !value.cubicleNum.trim()
-    || value.category !== service || (subcategory && value.subcategory !== subcategory)
-    || (value.subcategory != null && typeof value.subcategory !== 'string')) return null;
+    || typeof value.category !== 'string'
+    || value.category.trim().toLowerCase() !== service.trim().toLowerCase()
+    || (value.subcategory != null && typeof value.subcategory !== 'string')
+    || (subcategory && (value.subcategory ?? '').trim().toLowerCase() !== subcategory.trim().toLowerCase())) return null;
   return { cubicleNum: value.cubicleNum, category: service, subcategory: value.subcategory ?? null, doctorId: identity(value.doctorId) };
 }
 
-/** @returns Selector options with only valid, currently named physician stations attached. */
+/** @returns Selector options with only valid, currently named physician stations attached, plus unlinked assigned stations. */
 function enrichOptions(options: { selectors: unknown; stations: ActualCubicle[]; names: Map<string, string>; service: string; subcategory?: string }) {
   const result: CubicleSelectorType[] = [];
+  const coveredCubicleNums = new Set<string>();
   for (const row of rows(options.selectors)) {
     if (typeof row.id !== 'number' || typeof row.cubicle_name !== 'string' || typeof row.cubicle_order !== 'number') continue;
     const selectorName = row.cubicle_name;
@@ -40,9 +43,27 @@ function enrichOptions(options: { selectors: unknown; stations: ActualCubicle[];
       return { ...station, doctorId, doctorName: doctorId ? options.names.get(doctorId) ?? null : null };
     }).filter(station => Boolean(station.doctorName));
     if (!named.length) continue;
+    named.forEach(station => coveredCubicleNums.add(station.cubicleNum));
     result.push({ id: row.id, cubicle_name: row.cubicle_name, cubicle_order: row.cubicle_order,
       cubicles: named.map(cubicle => ({ cubicle })), doctorName: [...new Set(named.map(station => station.doctorName))].join(', ') });
   }
+
+  // Include active doctor-assigned cubicles even if they are not yet linked in cubicle_selector
+  const unlinkedStations = options.stations
+    .filter(station => !coveredCubicleNums.has(station.cubicleNum) && station.doctorId && options.names.has(station.doctorId))
+    .sort((a, b) => a.cubicleNum.localeCompare(b.cubicleNum));
+  unlinkedStations.forEach((station, index) => {
+    const doctorName = station.doctorId ? options.names.get(station.doctorId) ?? null : null;
+    if (!doctorName) return;
+    result.push({
+      id: -(index + 1),
+      cubicle_name: station.cubicleNum,
+      cubicle_order: result.length + 1,
+      cubicles: [{ cubicle: { ...station, doctorName } }],
+      doctorName,
+    });
+  });
+
   return result;
 }
 

@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 import CubicleCard from "@/app/kiosk/pages/kiosk-cubicle-selection/components/CubicleCard";
 import { CubicleSelectorType } from "@/app/kiosk/pages/kiosk-cubicle-selection/types/CubicleSelectorType";
 import {
@@ -46,9 +48,23 @@ export default function CubicleCardsGrid({
     patientType,
     subcategory,
 }: CubicleCardsGridProps) {
+    const router = useRouter();
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const [canScrollDown, setCanScrollDown] = useState(false);
     const [canScrollUp, setCanScrollUp] = useState(false);
+
+    // Refresh server-rendered doctor options live when Transfer updates cubicle or doctor records
+    useEffect(() => {
+        const channel = supabase
+            .channel('kiosk-doctor-selection-sync')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'cubicle' }, () => router.refresh())
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'doctors' }, () => router.refresh())
+            .subscribe();
+
+        return () => {
+            void supabase.removeChannel(channel);
+        };
+    }, [router]);
 
     /**
      * Inspects the scroll container to verify if overflow exists and whether

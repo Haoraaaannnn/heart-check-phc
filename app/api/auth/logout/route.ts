@@ -34,7 +34,7 @@ async function releaseActiveWorkstationOnLogout(authId: string): Promise<void> {
 
     if (staffError || !staffUser) return;
 
-    // Resolve doctor directory record if caller is a physician
+    // Resolve doctor directory record strictly by authenticated auth_id when caller is a doctor
     let doctorIdToRelease: string | null = null;
     const { data: doctorRow } = await supabaseAdmin
       .from('doctors')
@@ -44,16 +44,6 @@ async function releaseActiveWorkstationOnLogout(authId: string): Promise<void> {
 
     if (doctorRow?.id) {
       doctorIdToRelease = doctorRow.id;
-    } else if (staffUser.username) {
-      const { data: doctorByName } = await supabaseAdmin
-        .from('doctors')
-        .select('id')
-        .ilike('full_name', `%${staffUser.username.trim()}%`)
-        .maybeSingle();
-      if (doctorByName?.id) {
-        doctorIdToRelease = doctorByName.id;
-        await supabaseAdmin.from('doctors').update({ auth_id: authId }).eq('id', doctorByName.id);
-      }
     }
 
     // 1. Read current active assignments to preserve in user_metadata before deletion
