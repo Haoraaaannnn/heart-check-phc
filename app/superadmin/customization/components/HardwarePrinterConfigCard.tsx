@@ -44,7 +44,7 @@ export function HardwarePrinterConfigCard() {
   const [copied, setCopied] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ message: string; isError: boolean } | null>(null);
 
-  const linuxUdevCommand = `echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="070b", MODE="0666"' | sudo tee /etc/udev/rules.d/99-xprinter.rules && echo 'KERNEL=="lp[0-9]*", MODE="0666"' | sudo tee -a /etc/udev/rules.d/99-xprinter.rules && sudo udevadm control --reload-rules && sudo udevadm trigger`;
+  const linuxUdevCommand = `sudo modprobe -r usblp && echo "blacklist usblp" | sudo tee /etc/modprobe.d/blacklist-usblp.conf && echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="070b", MODE="0666"' | sudo tee /etc/udev/rules.d/99-xprinter.rules && sudo udevadm control --reload-rules && sudo udevadm trigger`;
 
   const handleCopyCommand = () => {
     if (typeof navigator !== 'undefined') {
