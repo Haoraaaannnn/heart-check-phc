@@ -10,10 +10,10 @@ export function isDoctorRecord(value: unknown): value is Record<string, unknown>
 function parseDoctor(value: unknown): Doctor | null {
   if (!isDoctorRecord(value) || typeof value.id !== 'string' || typeof value.full_name !== 'string' ||
       typeof value.active !== 'boolean' || !(value.specialty == null || typeof value.specialty === 'string') ||
-      !(value.auth_id == null || typeof value.auth_id === 'string')) return null;
+      typeof value.online !== 'boolean' || !(value.auth_id == null || typeof value.auth_id === 'string')) return null;
   const userId = typeof value.userId === 'number' && Number.isSafeInteger(value.userId) ? value.userId : null;
   const username = typeof value.username === 'string' ? value.username : null;
-  return { id: value.id, full_name: value.full_name, active: value.active,
+  return { id: value.id, full_name: value.full_name, active: value.active, online: value.online,
     specialty: value.specialty ?? null, auth_id: value.auth_id ?? null, userId, username };
 }
 

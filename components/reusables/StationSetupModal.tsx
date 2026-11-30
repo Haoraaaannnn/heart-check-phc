@@ -32,6 +32,8 @@ export interface StationSetupModalProps {
   savedConfiguration?: CurrentStationAssignment | null;
   counters: AvailableCounter[];
   cubicles: AvailableCubicle[];
+  /** Whether a doctor is choosing an unassigned cubicle for their own first assignment. */
+  doctorSelfAssign?: boolean;
   services: StationServiceOption[];
   onSave: (params: {
     workstation: 'registration' | 'nurse';
@@ -57,6 +59,7 @@ export function StationSetupModal({
   savedConfiguration,
   counters,
   cubicles,
+  doctorSelfAssign = false,
   services,
   onSave,
   onRemove,
@@ -376,7 +379,8 @@ export function StationSetupModal({
                 <div className="grid grid-cols-2 gap-2">
                   {displayedCubicles.map((cub) => {
                     const isSelected = selectedCubicleId === cub.id;
-                    const isOccupiedByOther = cub.occupiedBy != null;
+                    const isOccupiedByOther = cub.occupiedBy != null ||
+                      (doctorSelfAssign && Boolean(cub.doctorId));
 
                     return (
                       <button

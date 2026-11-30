@@ -87,7 +87,7 @@ export async function loadDoctorOptions(options: {
     parseStation({ value: link.cubicle, service: options.service, subcategory: options.subcategory }))).filter((station): station is ActualCubicle => station !== null);
   const ids = [...new Set([...stations, ...linked].map(station => station.doctorId).filter((id): id is string => id !== null && id !== undefined))];
   if (!ids.length) return [];
-  const doctors = await options.directory.from('doctors').select('id,full_name').in('id', ids).eq('active', true).abortSignal(options.signal);
+  const doctors = await options.directory.from('doctors').select('id,full_name').in('id', ids).abortSignal(options.signal);
   if (doctors.error) throw new Error('Unable to load the doctor choices. Please try again.');
   const names = new Map<string, string>();
   for (const doctor of rows(doctors.data)) {

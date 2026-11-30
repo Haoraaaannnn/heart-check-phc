@@ -247,7 +247,7 @@ export async function GET(request: Request) {
         role: staffUser.role,
         username: staffUser.username,
       },
-      stationLockedByTransfer: isDoctorRole,
+      stationLockedByTransfer: isDoctorRole && transferAssignedCubicle !== null,
       currentAssignment: {
         counter: isDoctorRole ? null : (savedCounters[0] ?? null),
         cubicleId: effectiveCubicleId,
@@ -437,53 +437,86 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Selected cubicle does not exist.' }, { status: 400 });
     }
 
-    // Doctors cannot self-select or switch cubicles; their cubicle comes strictly from Transfer assignment
     if (staffUser.role === 'doctor') {
-      const { data: doctorRow } = await supabaseAdmin
+      const { data: doctorRow, error: doctorError } = await supabaseAdmin
         .from('doctors')
         .select('id')
         .eq('auth_id', guard.user.id)
         .maybeSingle();
+      if (doctorError || !doctorRow?.id) {
+        return NextResponse.json({ error: 'Your doctor account is not ready for cubicle selection.' }, { status: 403 });
+      }
 
-      const { data: transferCubicle } = doctorRow?.id
-        ? await supabaseAdmin
-            .from('cubicle')
-            .select('id, cubicleNum')
-            .eq('doctorId', doctorRow.id)
-            .maybeSingle()
-        : { data: null };
-
-      if (!transferCubicle) {
+      const { data: existingAssignment, error: assignmentError } = await supabaseAdmin
+        .from('cubicle')
+        .select('id, cubicleNum')
+        .eq('doctorId', doctorRow.id)
+        .maybeSingle();
+      if (assignmentError) {
+        return NextResponse.json({ error: 'Unable to verify your saved cubicle.' }, { status: 503 });
+      }
+      if (existingAssignment && existingAssignment.id !== cubicleId) {
         return NextResponse.json(
-          { error: 'Doctor cubicle assignments are managed from the Transfer station.' },
-          { status: 403 }
+          { error: 'Your cubicle is already saved. Ask Transfer staff to change it.' },
+          { status: 409 }
         );
       }
 
-      if (transferCubicle.id !== cubicleId) {
-        return NextResponse.json(
-          { error: 'Your cubicle is assigned by Transfer and cannot be changed.' },
-          { status: 403 }
-        );
+      if (!existingAssignment) {
+        if (cubicleRecord.doctorId) {
+          return NextResponse.json({ error: 'This cubicle is assigned to another doctor.' }, { status: 409 });
+        }
+        const { data: savedCubicle, error: saveCubicleError } = await supabaseAdmin.from('cubicle')
+          .update({ doctorId: doctorRow.id })
+          .eq('id', cubicleId)
+          .is('doctorId', null)
+          .select('id')
+          .maybeSingle();
+        if (saveCubicleError || savedCubicle?.id !== cubicleId) {
+          return NextResponse.json({ error: 'This cubicle was just claimed. Choose another available cubicle.' }, { status: 409 });
+        }
       }
 
-      await Promise.all([
+      const [{ error: counterDeleteError }, { error: cubicleDeleteError }, { error: serviceDeleteError }] = await Promise.all([
         supabaseAdmin.from('user_counters').delete().eq('user_id', staffUser.id),
         supabaseAdmin.from('user_cubicles').delete().eq('user_id', staffUser.id),
+        supabaseAdmin.from('user_services').delete().eq('user_id', staffUser.id),
       ]);
-
-      await supabaseAdmin.from('user_services').delete().eq('user_id', staffUser.id);
+      if (counterDeleteError || cubicleDeleteError || serviceDeleteError) {
+        return NextResponse.json({ error: 'Cubicle selected, but workstation services could not be updated.' }, { status: 503 });
+      }
       const serviceRows = cleanServices.map((service) => ({
         user_id: staffUser.id,
         service,
       }));
-      await supabaseAdmin.from('user_services').insert(serviceRows);
+      const { error: serviceInsertError } = await supabaseAdmin.from('user_services').insert(serviceRows);
+      if (serviceInsertError) {
+        return NextResponse.json({ error: 'Cubicle selected, but workstation services could not be saved.' }, { status: 503 });
+      }
+
+      try {
+        const existingMeta = (guard.user.user_metadata ?? {}) as Record<string, unknown>;
+        await supabaseAdmin.auth.admin.updateUserById(guard.user.id, {
+          user_metadata: {
+            ...existingMeta,
+            station_config: {
+              workstation: 'nurse',
+              counter: null,
+              cubicleId,
+              services: cleanServices,
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        });
+      } catch {
+        console.warn('[STATION CLAIM] Doctor cubicle saved; station configuration metadata will refresh on next sign-in.');
+      }
 
       return NextResponse.json({
         success: true,
         workstation: 'nurse',
-        cubicleId: transferCubicle.id,
-        cubicleNum: transferCubicle.cubicleNum,
+        cubicleId,
+        cubicleNum: cubicleRecord.cubicleNum,
         services: cleanServices,
       });
     }

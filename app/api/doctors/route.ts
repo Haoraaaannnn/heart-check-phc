@@ -37,13 +37,16 @@ export async function GET(request: Request) {
     if (access.admin || access.role === 'nurse' || access.role === 'doctor' || access.role === 'registration' || access.role === 'staff') {
       await syncDoctorAccounts({ db: access.db, ...(access.role === 'doctor' ? { authId: access.authId } : {}) });
     }
-    const [doctorsRes, userCubiclesRes, doctorUsersRes] = await Promise.all([
+    const onlineSince = new Date(Date.now() - 120_000).toISOString();
+    const [doctorsRes, userCubiclesRes, doctorUsersRes, presenceRes] = await Promise.all([
       access.db.from('doctors').select('id,full_name,specialty,active,auth_id').order('full_name'),
       access.db.from('user_cubicles').select('cubicle_id, user_id, users(id, username)'),
       access.db.from('users').select('id, username, auth_id').eq('role', 'doctor'),
+      access.db.from('doctor_presence').select('auth_id').gt('last_seen_at', onlineSince),
     ]);
     const doctorRows: unknown = doctorsRes.data;
     if (doctorsRes.error || !Array.isArray(doctorRows) || !doctorRows.every(isDoctorRecord)) throw new Error('Directory read failed.');
+    const onlineAuthIds = new Set((presenceRes.error ? [] : presenceRes.data ?? []).map(row => row.auth_id));
 
     const userByAuth = new Map<string, { userId: number; username: string }>();
     for (const u of (doctorUsersRes.data ?? []) as Array<Record<string, unknown>>) {
@@ -59,6 +62,7 @@ export async function GET(request: Request) {
         const u = userByAuth.get(doc.auth_id as string);
         return {
           ...doc,
+          online: typeof doc.auth_id === 'string' && onlineAuthIds.has(doc.auth_id),
           userId: u?.userId ?? null,
           username: u?.username ?? null,
         };
@@ -136,6 +140,15 @@ async function assignDoctor(options: { db: SupabaseClient; body: Record<string, 
   if (body.doctorId !== null) {
     const doctor = await db.from('doctors').select('id, auth_id, full_name').eq('id', body.doctorId).maybeSingle();
     if (doctor.error || !doctor.data) return { ok: false, error: 'Physician not found.' };
+    if (typeof doctor.data.auth_id !== 'string') {
+      return { ok: false, error: 'Only signed-in doctor accounts can be assigned.' };
+    }
+    const onlineAfter = new Date(Date.now() - 120_000).toISOString();
+    const { data: presence, error: presenceError } = await db.from('doctor_presence')
+      .select('auth_id').eq('auth_id', doctor.data.auth_id).gt('last_seen_at', onlineAfter).limit(1).maybeSingle();
+    if (presenceError || !presence) {
+      return { ok: false, error: 'This doctor is signed out. Only signed-in doctors can be assigned.' };
+    }
 
     let doctorUserId: number | null = null;
     if (doctor.data.auth_id) {
