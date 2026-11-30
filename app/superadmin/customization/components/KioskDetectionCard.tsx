@@ -147,7 +147,7 @@ export function KioskDetectionCard() {
         </div>
 
         <Link
-          href="/kiosk"
+          href="/kiosk/slideshow"
           target="_blank"
           rel="noopener noreferrer"
           className={`${B.secondary} text-xs py-1.5 px-3 flex items-center gap-1.5 w-fit shrink-0`}

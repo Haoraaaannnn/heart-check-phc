@@ -115,6 +115,36 @@ export async function getPairedSerialPrinters(): Promise<MinimalSerialPort[]> {
 }
 
 /**
+ * Universal filter descriptors for thermal receipt printers across WebUSB.
+ * Complies with W3C WebUSB specifications prohibiting empty filters arrays
+ * while supporting all common ESC/POS brands and generic USB Printer Class 7.
+ * Ensures seamless compatibility on Android tablets using USB-C OTG adapters as well as desktop Chrome.
+ */
+const THERMAL_PRINTER_USB_FILTERS: Array<Record<string, unknown>> = [
+  // 1. Universal USB-IF Printer Class (matches all standard thermal printers)
+  { classCode: 7 },
+  // 2. Vendor IDs for thermal printers that present vendor-specific class (class 255)
+  { vendorId: 0x0483 }, // STMicroelectronics / Xprinter / POS-80 / POS-58
+  { vendorId: 0x04b8 }, // Seiko Epson Corp
+  { vendorId: 0x0519 }, // Star Micronics
+  { vendorId: 0x1119 }, // Citizen Systems
+  { vendorId: 0x1d90 }, // Citizen
+  { vendorId: 0x1504 }, // Bixolon / Samsung
+  { vendorId: 0x0fe6 }, // ICS Advent / Generic Thermal
+  { vendorId: 0x0416 }, // Winbond Electronics / POS-58
+  { vendorId: 0x0dd4 }, // Custom Engineering / Rongta
+  { vendorId: 0x1a86 }, // QinHeng Electronics (CH340 USB-to-Serial thermal printers)
+  { vendorId: 0x1fc9 }, // NXP / Munbyn
+  { vendorId: 0x6868 }, // Zhuhai Xprinter
+  { vendorId: 0x28e9 }, // GigaDevice (Common in Chinese thermal printers)
+  { vendorId: 0x0493 }, // MAG-TEK
+  { vendorId: 0x0471 }, // Philips / Rongta
+  { vendorId: 0x067b }, // Prolific PL2303
+  { vendorId: 0x10c4 }, // Silicon Labs CP210x
+  { vendorId: 0x0403 }, // FTDI
+];
+
+/**
  * Prompts the user with the browser's native USB pairing modal.
  * Must be triggered by a direct user gesture (button tap or click).
  *
@@ -127,8 +157,16 @@ export async function pairUsbPrinter(): Promise<MinimalUSBDevice | null> {
   }
 
   try {
-    // We request without restrictive filters so any brand (Epson, Xprinter, POS-58, POS-80) can be paired
-    const device = await manager.requestDevice({ filters: [] });
+    let device: MinimalUSBDevice;
+    try {
+      device = await manager.requestDevice({ filters: THERMAL_PRINTER_USB_FILTERS });
+    } catch (filterErr: unknown) {
+      const msg = filterErr instanceof Error ? filterErr.message : String(filterErr);
+      if (msg.includes('No device selected') || msg.includes('cancelled')) {
+        throw filterErr;
+      }
+      device = await manager.requestDevice({ filters: [{ classCode: 7 }] });
+    }
     activeUsbDevice = device;
     console.log(
       `${getTimestamp()} [WEBUSB PAIRED] Authorized device:`,
