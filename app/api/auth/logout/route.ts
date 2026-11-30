@@ -17,14 +17,14 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { supabaseAdmin } from '@/lib/supabase/facilityHelpers';
+import { isDoctorRecord } from '@/lib/doctors/contracts';
 
 /**
- * Releases active workstation desks and doctor cubicle assignments on logout,
- * while saving the user's configuration into user_metadata so their setup is remembered.
+ * Releases active workstation desks on logout while preserving saved doctor-to-cubicle assignments.
  *
  * @param authId - Supabase Auth UUID.
  */
-async function releaseActiveWorkstationOnLogout(authId: string): Promise<void> {
+async function releaseActiveWorkstationOnLogout(authId: string, sessionId: string | null): Promise<void> {
   try {
     const { data: staffUser, error: staffError } = await supabaseAdmin
       .from('users')
@@ -98,17 +98,24 @@ async function releaseActiveWorkstationOnLogout(authId: string): Promise<void> {
       supabaseAdmin.from('user_cubicles').delete().eq('user_id', staffUser.id),
       supabaseAdmin.from('user_services').delete().eq('user_id', staffUser.id),
     ]);
-
-    // 3. For Doctors: detach cubicle assignment so the cubicle becomes Unassigned
-    if (doctorIdToRelease) {
-      await supabaseAdmin
-        .from('cubicle')
-        .update({ doctorId: null })
-        .eq('doctorId', doctorIdToRelease);
+    if (sessionId) {
+      const { error: presenceError } = await supabaseAdmin.from('doctor_presence')
+        .delete().eq('auth_id', authId).eq('session_id', sessionId);
+      if (presenceError) console.warn('[LOGOUT] Doctor availability cleanup will expire automatically.');
     }
+
   } catch (err) {
     console.error('[LOGOUT] Error releasing workstation assignments:', err);
   }
+}
+
+/** @param token - Authenticated access token. @returns Verified session identifier or null. */
+async function getVerifiedSessionId(token: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.auth.getClaims(token);
+  const claims: unknown = data?.claims;
+  if (error || !isDoctorRecord(claims) || typeof claims.session_id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(claims.session_id)) return null;
+  return claims.session_id;
 }
 
 /**
@@ -151,6 +158,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     // Resolve user auth id from Bearer token or SSR session before signing out
     try {
       let authId: string | null = null;
+      let sessionId: string | null = null;
       const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
       if (authHeader && authHeader.startsWith('Bearer ')) {
         const token = authHeader.substring(7).trim();
@@ -158,6 +166,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           const { data: userData } = await supabaseAdmin.auth.getUser(token);
           if (userData?.user?.id) {
             authId = userData.user.id;
+            sessionId = await getVerifiedSessionId(token);
           }
         }
       }
@@ -166,11 +175,13 @@ export async function POST(request: Request): Promise<NextResponse> {
         const { data: userData } = await supabase.auth.getUser();
         if (userData?.user?.id) {
           authId = userData.user.id;
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData.session) sessionId = await getVerifiedSessionId(sessionData.session.access_token);
         }
       }
 
       if (authId) {
-        await releaseActiveWorkstationOnLogout(authId);
+        await releaseActiveWorkstationOnLogout(authId, sessionId);
       }
     } catch (workstationErr) {
       console.warn('[LOGOUT] Workstation release non-fatal warning:', workstationErr);

@@ -134,6 +134,7 @@ export type Doctor = {
   email?: string | null;
   auth_id?: string | null;
   active: boolean;
+  online: boolean;
   created_at?: string;
   userId?: number | null;
   username?: string | null;

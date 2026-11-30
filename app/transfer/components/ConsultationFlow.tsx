@@ -21,6 +21,7 @@ import { SelectedTransferPatient } from '@/app/transfer/types/transfer';
  * Props for {@link ConsultationFlow}.
  */
 export interface ConsultationFlowProps {
+  serviceContext: string;
   selectedSubcategory: string | null;
   selectedRoom: number | null;
   rooms: number[];
@@ -73,6 +74,7 @@ export interface ConsultationFlowProps {
  * @returns The active view corresponding to current selection step.
  */
 export function ConsultationFlow({
+  serviceContext,
   selectedSubcategory,
   selectedRoom,
   rooms,
@@ -152,7 +154,7 @@ export function ConsultationFlow({
         assignedPatients={assignedPatients}
         onProgressPatients={visibleOnProgress}
         onSelectRoom={onSelectRoom}
-        serviceContext="Consultation"
+        serviceContext={serviceContext}
       />
     );
   }

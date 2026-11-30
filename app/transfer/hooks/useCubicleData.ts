@@ -17,10 +17,11 @@ export interface DoctorNameRow {
 /**
  * Hook for fetching cubicles and mapping each cubicle number to its assigned doctor's name.
  *
- * @returns State containing cubicles list, setter, fetch function, and doctor name dictionary.
+ * @returns Doctor-assigned cubicles for display, all cubicles for room lookup, and refresh helpers.
  */
 export function useCubicleData() {
   const [cubicles, setCubicles] = useState<Cubicle[]>([]);
+  const [allCubicles, setAllCubicles] = useState<Cubicle[]>([]);
   const [cubicleDoctorMap, setCubicleDoctorMap] = useState<Record<string, string>>({});
 
   const fetchCubicles = useCallback(async (failOnError = false) => {
@@ -34,7 +35,8 @@ export function useCubicleData() {
     if (!error && data) {
       const doctorNameMap = await getCachedDoctorsMap(supabase);
       const map: Record<string, string> = {};
-      const assignedCubicles = (data as Cubicle[]).filter(c => c.doctorId);
+      const allCubicles = data as Cubicle[];
+      const assignedCubicles = allCubicles.filter(c => c.doctorId);
 
       assignedCubicles.forEach(c => {
         if (c.doctorId && doctorNameMap[c.doctorId]) {
@@ -42,6 +44,7 @@ export function useCubicleData() {
         }
       });
 
+      setAllCubicles(allCubicles);
       setCubicles(assignedCubicles);
       setCubicleDoctorMap(map);
     }
@@ -61,7 +64,7 @@ export function useCubicleData() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); void supabase.removeChannel(channel); };
   }, [fetchCubicles]);
 
-  return { cubicles, setCubicles, fetchCubicles, cubicleDoctorMap };
+  return { cubicles, allCubicles, setCubicles, fetchCubicles, cubicleDoctorMap };
 }
 
 export default useCubicleData;

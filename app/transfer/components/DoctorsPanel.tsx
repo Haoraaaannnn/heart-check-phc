@@ -60,7 +60,6 @@ export function DoctorsPanel() {
    * Fetches all registered doctors and cubicle records.
    */
   const fetchAll = useCallback(async () => {
-    setLoading(true);
     try {
       const directory = await fetchDoctorDirectory();
       setDoctors(directory.doctors); setCubicles(directory.cubicles);
@@ -73,7 +72,8 @@ export function DoctorsPanel() {
 
   useEffect(() => {
     const timeoutId = setTimeout(() => void fetchAll(), 0);
-    return () => clearTimeout(timeoutId);
+    const refreshTimer = setInterval(() => void fetchAll(), 15000);
+    return () => { clearTimeout(timeoutId); clearInterval(refreshTimer); };
   }, [fetchAll]);
 
   const selectedDoctor = doctors.find(d => d.id === selectedDoctorId) || null;
@@ -366,16 +366,19 @@ export function DoctorsPanel() {
               const isActive = doc.active !== false;
               const isSelected = selectedDoctorId === doc.id;
               const roomCount = cubicleCountByDoctor[doc.id] || 0;
+              const canSelectDoctor = doc.online || roomCount > 0;
 
               return (
                 <div
                   key={doc.id}
-                  onClick={() => setSelectedDoctorId(isSelected ? null : doc.id)}
+                  onClick={() => {
+                    if (canSelectDoctor) setSelectedDoctorId(isSelected ? null : doc.id);
+                  }}
                   className={`${doctorsPanelStyles.doctorCardBase} ${
                     isSelected
                       ? doctorsPanelStyles.doctorCardSelected
                       : doctorsPanelStyles.doctorCardUnselected
-                  } ${!isActive ? 'opacity-75' : ''}`}
+                  } ${!isActive ? 'opacity-75' : ''} ${!canSelectDoctor ? 'cursor-not-allowed opacity-60' : ''}`}
                 >
                   {/* Doctor Info Row */}
                   <div className="flex items-start justify-between gap-3">
@@ -393,16 +396,18 @@ export function DoctorsPanel() {
                       </p>
                     </div>
 
-                    <span
-                      className={
-                        isActive
-                          ? doctorsPanelStyles.statusBadgeActive
-                          : doctorsPanelStyles.statusBadgeInactive
-                      }
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                      {isActive ? transferTexts.activeStatus : transferTexts.inactiveStatus}
-                    </span>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                      <span className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[10px] font-bold ${doc.online
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-[#333] dark:bg-[#222] dark:text-slate-400'}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${doc.online ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {doc.online ? 'Signed in' : 'Signed out'}
+                      </span>
+                      <span className={isActive ? doctorsPanelStyles.statusBadgeActive : doctorsPanelStyles.statusBadgeInactive}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {isActive ? transferTexts.activeStatus : transferTexts.inactiveStatus}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Selected for Assignment Indicator */}
@@ -512,7 +517,8 @@ export function DoctorsPanel() {
                         <button
                           key={cube.id}
                           type="button"
-                          disabled={!selectedDoctor || isSaving || !editableCubicleIds.includes(cube.id)}
+                          disabled={!selectedDoctor || isSaving || !editableCubicleIds.includes(cube.id) ||
+                            (!selectedDoctor.online && cube.doctorId !== selectedDoctor.id)}
                           onClick={() => handleToggleAssign(cube)}
                           title={
                             !selectedDoctor

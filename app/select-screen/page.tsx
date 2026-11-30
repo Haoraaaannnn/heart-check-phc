@@ -113,6 +113,7 @@ function SelectScreenContent() {
   }
 
   const userRole = staff?.role || '';
+  const isDoctorAccount = userRole === 'doctor' || stationUserRole === 'doctor';
 
   if (isForcedPasswordChange) {
     return (
@@ -222,7 +223,7 @@ function SelectScreenContent() {
                 }
 
                 if (opt.id === 'nurse') {
-                  const isDoctorLocked = userRole === 'doctor' || stationUserRole === 'doctor' || stationLockedByTransfer;
+                  const isDoctorLocked = isDoctorAccount && stationLockedByTransfer;
                   return (
                     <ScreenOptionCard
                       key={opt.id}
@@ -243,7 +244,7 @@ function SelectScreenContent() {
       </main>
 
       {/* Station Configuration Modal */}
-      {setupWorkstation && userRole !== 'doctor' && stationUserRole !== 'doctor' && (
+      {setupWorkstation && (!isDoctorAccount || (setupWorkstation === 'nurse' && !stationLockedByTransfer)) && (
         <StationSetupModal
           isOpen={setupWorkstation !== null}
           onClose={() => setSetupWorkstation(null)}
@@ -252,6 +253,7 @@ function SelectScreenContent() {
           savedConfiguration={savedConfiguration}
           counters={counters}
           cubicles={cubicles}
+          doctorSelfAssign={isDoctorAccount}
           services={services}
           onSave={async (params) => {
             const res = await claimStation(params);

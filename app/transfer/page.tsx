@@ -178,7 +178,7 @@ export default function TransferPage() {
     getConfirmedPin,
   } = usePatientData(pendingUpdatesRef);
 
-  const { cubicles, fetchCubicles, cubicleDoctorMap } = useCubicleData();
+  const { cubicles, allCubicles, fetchCubicles, cubicleDoctorMap } = useCubicleData();
 
   // General drag and drop hook (Pointer Events)
   const {
@@ -806,7 +806,7 @@ export default function TransferPage() {
       if (fromAccess.length > 0) return fromAccess;
 
       // Fallback: If no restricted rooms found in user access, discover all rooms in cubicles table!
-      return cubicles
+      return allCubicles
         .filter(
           c =>
             c.category === selectedCategory &&
@@ -828,7 +828,7 @@ export default function TransferPage() {
       .filter(r => r.service === service && r.subcategory)
       .map(r => r.subcategory as string);
 
-    const fromCubicles = cubicles
+    const fromCubicles = allCubicles
       .filter(c => c.category === service && c.subcategory)
       .map(c => c.subcategory as string);
 
@@ -1080,6 +1080,7 @@ export default function TransferPage() {
     if (isConsultation) {
       return (
         <ConsultationFlow
+          serviceContext={selectedCategory}
           selectedSubcategory={selectedSubcategory}
           selectedRoom={selectedRoom}
           rooms={rooms}

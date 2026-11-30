@@ -29,7 +29,7 @@ interface ScreenOptionCardProps {
   assignedCubicleNum?: string | null;
   /** Configured service category subscriptions for the station. */
   assignedServices?: string[];
-  /** Whether the user is a doctor whose cubicle is strictly assigned by Transfer. */
+  /** Whether this doctor already has a saved cubicle assignment that only Transfer can change. */
   isDoctorLocked?: boolean;
   /** Callback fired to launch station configuration modal. */
   onOpenStationModal?: (workstation: 'registration' | 'nurse') => void;
@@ -181,12 +181,12 @@ export default function ScreenOptionCard({
           )}
         </button>
 
-        {/* Doctor assignment lock notice */}
+        {/* Doctor cubicle assignment guidance */}
         {isNurse && isDoctorLocked && (
           <p className="text-center text-[11px] font-medium text-slate-500 dark:text-[#a3a3a3]">
             {assignedCubicleNum
-              ? 'Assigned via Transfer. Your cubicle cannot be changed here.'
-              : 'Ask Transfer or an administrator to assign your doctor account to a cubicle.'}
+              ? 'Your cubicle is saved. Transfer staff can change or remove this assignment.'
+              : 'Choose your cubicle here. Transfer staff can change or remove it later.'}
           </p>
         )}
 

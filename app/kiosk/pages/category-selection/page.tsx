@@ -83,12 +83,6 @@ function CategorySelectionContent() {
         });
     };
 
-    /**
-     * Builds the downstream URL, carrying over existing params and
-     * appending the chosen subcategory.
-     *
-     * @param subcategory - The chosen age category ("Adult" | "Pedia").
-     */
     const chooseCategory = (subcategory: "Adult" | "Pedia") => {
         if (!service) return;
         const params = new URLSearchParams();

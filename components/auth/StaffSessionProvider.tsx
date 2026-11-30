@@ -30,6 +30,9 @@ export function StaffSessionProvider({ children }: { children: React.ReactNode }
     let refreshingPolicy = false;
     let policyReady = false;
     let lastRecorded = 0;
+    let presenceRequestInFlight = false;
+    let presenceUserId: string | null = null;
+    let isDoctorAccount = false;
     let storage: Storage | null = null;
     try { storage = window.localStorage; } catch { /* Use the clock's in-memory fallback. */ }
 
@@ -89,6 +92,31 @@ export function StaffSessionProvider({ children }: { children: React.ReactNode }
       finally { refreshingPolicy = false; }
     };
 
+    /** Keeps the current verified doctor login visible to Transfer assignment controls. */
+    const refreshDoctorPresence = async () => {
+      if (disposed || presenceRequestInFlight) return;
+      presenceRequestInFlight = true;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session || disposed) return;
+        if (presenceUserId !== session.user.id) {
+          presenceUserId = session.user.id;
+          const { data: profile } = await supabase.from('users').select('role').eq('auth_id', session.user.id).maybeSingle();
+          isDoctorAccount = profile?.role === 'doctor';
+        }
+        if (!isDoctorAccount || disposed) return;
+        const response = await fetch('/api/doctors/presence', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Heartbeat request was not accepted.');
+      } catch {
+        console.warn('[DOCTOR PRESENCE] Heartbeat failed; it will retry automatically.');
+      }
+      finally { presenceRequestInFlight = false; }
+    };
+
     /** Records local interaction, while reading other tabs before making any expiry decision. */
     const activity = () => {
       if (!clock || signingOut || disposed) return;
@@ -104,7 +132,11 @@ export function StaffSessionProvider({ children }: { children: React.ReactNode }
       else if (event.key === clock?.key) check();
     };
     /** Resuming a background tab checks shared activity rather than resetting the deadline. */
-    const visibility = () => { if (document.visibilityState === 'visible') check(); };
+    const visibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      check();
+      void refreshDoctorPresence();
+    };
     /** Same-tab saves use a custom event because storage events only reach sibling tabs. */
     const policyChanged = (event: Event) => applyPolicy((event as CustomEvent<number>).detail);
     const events = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'];
@@ -114,8 +146,10 @@ export function StaffSessionProvider({ children }: { children: React.ReactNode }
     document.addEventListener('visibilitychange', visibility);
     try { applyPolicy(storage?.getItem(SESSION_POLICY_STORAGE)); } catch { /* Keep the existing default. */ }
     const initial = setTimeout(() => void refreshPolicy(), 0);
+    const presenceInitial = setTimeout(() => void refreshDoctorPresence(), 0);
     const ticker = setInterval(check, 1000);
     const policyTimer = setInterval(() => void refreshPolicy(), 60000);
+    const presenceTimer = setInterval(() => void refreshDoctorPresence(), 30000);
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (disposed) return;
       if (event === 'SIGNED_OUT') {
@@ -133,11 +167,12 @@ export function StaffSessionProvider({ children }: { children: React.ReactNode }
         userId = session.user.id;
         if (!clock || clock.key !== key) clock = new SessionActivityClock(storage, key, Date.now());
         check();
+        setTimeout(() => void refreshDoctorPresence(), 0);
       }
     });
     return () => {
       disposed = true;
-      clearTimeout(initial); clearInterval(ticker); clearInterval(policyTimer);
+      clearTimeout(initial); clearTimeout(presenceInitial); clearInterval(ticker); clearInterval(policyTimer); clearInterval(presenceTimer);
       events.forEach(event => window.removeEventListener(event, activity));
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(SESSION_POLICY_EVENT, policyChanged);
