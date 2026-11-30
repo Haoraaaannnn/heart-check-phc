@@ -16,6 +16,10 @@ Object.values(networkInterfaces).forEach((interfaces) => {
 
 const nextConfig: NextConfig = {
 
+  experimental: {
+    agentUpgrade: "security",
+  },
+
   allowedDevOrigins: [
     "localhost",
     "localhost:3000",
