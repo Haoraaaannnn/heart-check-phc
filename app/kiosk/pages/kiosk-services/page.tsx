@@ -3,33 +3,14 @@ import KioskServicesGrid from "@/app/kiosk/pages/kiosk-services/components/Kiosk
 import { Service } from "@/types/Services";
 import { getCachedServices } from "@/lib/cache/facilityMetadataCache";
 
-/** Props Next.js passes to the kiosk services page. */
 interface KioskPageProps {
-  /**
-   * URL query parameters. In this Next.js version it is a Promise and
-   * must be awaited before reading values.
-   */
+
   searchParams: Promise<{
     /** Patient type chosen on the previous screen: "new" or "old". */
     type?: string;
   }>;
 }
 
-/**
- * Kiosk services page (`/kiosk/pages/kiosk-services?type=new|old`).
- *
- * Server component that loads the service menu from the `services` table
- * and shows only the services the patient type is allowed to use.
- *
- * @remarks
- * Filtering uses `services.patient_type`:
- * - `type=new` shows services marked `new` or `both`
- * - `type=old` shows services marked `old` or `both`
- * - no or unknown type shows everything
- *
- * @param props - Page props provided by Next.js.
- * @returns The services grid, filtered for the selected patient type.
- */
 export default async function KioskPage({ searchParams }: KioskPageProps) {
   const supabase = await createClient();
   const { type } = await searchParams;
