@@ -324,3 +324,192 @@ test('POST /api/workstation/station-claim rejects claiming an occupied counter o
   const cubicleErr = await cubicleConflictRes.json();
   assert.ok(cubicleErr.error.includes('currently in use by Nurse Bob'));
 });
+
+test('Nurses can select a cubicle assigned to a doctor, while doctors have no choice to change or remove Transfer assignments', async () => {
+  const doctorAuthId = 'doc-auth-1';
+  const doctorId = '00000000-0000-4000-8000-000000000010';
+  let callerAuthId = 'nurse-auth-1';
+
+  const users = [
+    { id: 1, auth_id: 'nurse-auth-1', username: 'nurse_ana', role: 'nurse' },
+    { id: 2, auth_id: doctorAuthId, username: 'dr_juan', role: 'doctor' },
+  ];
+  const doctors = [
+    { id: doctorId, full_name: 'Dr. Juan', auth_id: doctorAuthId, active: true },
+  ];
+  const cubicles = [
+    { id: 10, cubicleNum: 'Consultation R1 C1', category: 'Consultation', room: 1, subcategory: null, doctorId, on_break: false },
+    { id: 11, cubicleNum: 'Consultation R1 C2', category: 'Consultation', room: 1, subcategory: null, doctorId: null, on_break: false },
+  ];
+  const services = [
+    { id: 1, label_en: 'Consultation', requires_nurse: true, requires_registration: true, display_order: 1 },
+  ];
+  let userCubicles = [];
+  let userServices = [];
+  const userCounters = [];
+
+  const mockAdmin = {
+    from(table) {
+      let filters = [];
+      let op = 'read';
+      let payload = null;
+      const getTable = () => {
+        if (table === 'users') return users;
+        if (table === 'doctors') return doctors;
+        if (table === 'cubicle') return cubicles;
+        if (table === 'services') return services;
+        if (table === 'user_cubicles') return userCubicles;
+        if (table === 'user_services') return userServices;
+        if (table === 'user_counters') return userCounters;
+        return [];
+      };
+      const exec = () => {
+        const list = getTable();
+        const matched = list.filter((r) => filters.every((f) => f(r)));
+        if (op === 'insert') {
+          const rows = (Array.isArray(payload) ? payload : [payload]).map((r) => {
+            if (table === 'user_cubicles') {
+              const u = users.find((x) => x.id === r.user_id);
+              return { ...r, users: u ? { id: u.id, username: u.username, auth_id: u.auth_id, role: u.role } : null };
+            }
+            return { ...r };
+          });
+          list.push(...rows);
+          return { data: rows, error: null };
+        }
+        if (op === 'delete') {
+          const remaining = list.filter((r) => !filters.every((f) => f(r)));
+          list.length = 0;
+          list.push(...remaining);
+          return { data: matched, error: null };
+        }
+        if (op === 'update') {
+          matched.forEach((r) => Object.assign(r, payload));
+          return { data: matched, error: null };
+        }
+        return { data: matched.map((r) => ({ ...r })), error: null };
+      };
+      return {
+        select() { return this; },
+        order() { return this; },
+        eq(k, v) { filters.push((r) => r[k] === v); return this; },
+        neq(k, v) { filters.push((r) => r[k] !== v); return this; },
+        in(k, vals) { filters.push((r) => vals.includes(r[k])); return this; },
+        delete() { op = 'delete'; return this; },
+        insert(v) { op = 'insert'; payload = v; return this; },
+        update(v) { op = 'update'; payload = v; return this; },
+        async maybeSingle() { const res = exec(); return { data: res.data[0] ?? null, error: null }; },
+        then(resolve) { resolve(exec()); },
+      };
+    },
+    auth: { admin: { updateUserById: async () => ({ data: null, error: null }) } },
+  };
+
+  const stationClaimRoute = load('app/api/workstation/station-claim/route.ts', {
+    'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    '@/lib/supabase/authGuard': {
+      requireUser: async () => ({ authorized: true, user: { id: callerAuthId, user_metadata: {} } }),
+    },
+    '@/lib/supabase/facilityHelpers': { supabaseAdmin: mockAdmin },
+    '@/lib/supabase/queueDistribution': { equallyDistributeCounterQueues: async () => ({ ok: true }) },
+  });
+
+  // 1. Nurse CAN select Cubicle 10 even though Dr. Juan is assigned to it
+  const nurseClaimRes = await stationClaimRoute.POST({
+    json: async () => ({ workstation: 'nurse', cubicleId: 10, services: ['Consultation'] }),
+  });
+  assert.equal(nurseClaimRes.status, 200);
+  assert.equal(cubicles[0].doctorId, doctorId);
+
+  // 2. Doctor GET resolves Transfer-assigned Cubicle 10 and locks station choice
+  callerAuthId = doctorAuthId;
+  const docGetRes = await stationClaimRoute.GET({});
+  assert.equal(docGetRes.status, 200);
+  const docGetJson = await docGetRes.json();
+  assert.equal(docGetJson.stationLockedByTransfer, true);
+  assert.equal(docGetJson.currentAssignment.cubicleId, 10);
+  assert.deepEqual(docGetJson.currentAssignment.services, ['Consultation']);
+
+  // 3. Doctor CANNOT switch to Cubicle 11
+  const docSwitchRes = await stationClaimRoute.POST({
+    json: async () => ({ workstation: 'nurse', cubicleId: 11, services: ['Consultation'] }),
+  });
+  assert.equal(docSwitchRes.status, 403);
+  assert.equal(cubicles[0].doctorId, doctorId);
+  assert.equal(cubicles[1].doctorId, null);
+
+  // 4. Doctor CANNOT delete Transfer assignment
+  const docDeleteRes = await stationClaimRoute.DELETE({
+    url: 'http://localhost/api/workstation/station-claim?workstation=nurse',
+  });
+  assert.equal(docDeleteRes.status, 403);
+  assert.equal(cubicles[0].doctorId, doctorId);
+});
+
+test('assignDoctor allows assigning a registered doctor to a cubicle used by a nurse and rejects non-doctor accounts', async () => {
+  const doctorId = '00000000-0000-4000-8000-000000000020';
+  const nonDoctorId = '00000000-0000-4000-8000-000000000021';
+  const cubicles = [
+    { id: 1, cubicleNum: 'C1', category: 'Consultation', room: 1, subcategory: null, doctorId: null },
+  ];
+  const doctors = [
+    { id: doctorId, full_name: 'Dr. Registered', active: true, auth_id: 'doc-auth-20', specialty: null },
+    { id: nonDoctorId, full_name: 'Random Staff', active: true, auth_id: 'staff-auth-21', specialty: null },
+  ];
+  const users = [
+    { id: 1, auth_id: 'admin-id', role: 'admin', username: 'admin' },
+    { id: 2, auth_id: 'doc-auth-20', role: 'doctor', username: 'dr_registered' },
+    { id: 3, auth_id: 'staff-auth-21', role: 'nurse', username: 'nurse_staff' },
+  ];
+  const userCubicles = [{ user_id: 3, cubicle_id: 1 }];
+
+  const db = {
+    from(table) {
+      let filters = [];
+      let op = 'read';
+      let payload = null;
+      const getTable = () => (table === 'cubicle' ? cubicles : table === 'doctors' ? doctors : table === 'users' ? users : table === 'user_cubicles' ? userCubicles : []);
+      const exec = () => {
+        const list = getTable();
+        const matched = list.filter((r) => filters.every((f) => f(r)));
+        if (op === 'update') matched.forEach((r) => Object.assign(r, payload));
+        if (op === 'delete') {
+          const remaining = list.filter((r) => !filters.every((f) => f(r)));
+          list.length = 0;
+          list.push(...remaining);
+        }
+        return { data: matched.map((r) => ({ ...r })), error: null };
+      };
+      return {
+        select() { return this; },
+        order() { return this; },
+        eq(k, v) { filters.push((r) => r[k] === v); return this; },
+        neq(k, v) { filters.push((r) => r[k] !== v); return this; },
+        update(v) { op = 'update'; payload = v; return this; },
+        delete() { op = 'delete'; return this; },
+        async maybeSingle() { const r = exec(); return { data: r.data[0] ?? null, error: null }; },
+        then(resolve) { resolve(exec()); },
+      };
+    },
+  };
+
+  const api = load('app/api/doctors/route.ts', {
+    'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    '@/lib/supabase/authGuard': { requireUser: async () => ({ authorized: true, user: { id: 'admin-id' } }) },
+    '@/lib/supabase/admin': { createAdminClient: () => db },
+    '@/lib/doctors/syncAccounts': { syncDoctorAccounts: async () => {} },
+    '@/lib/doctors/contracts': { isDoctorRecord: (v) => typeof v === 'object' && v !== null, parseDoctorDirectory: (d) => d },
+    '@/lib/doctors/access': { editableDoctorStations: async () => [1] },
+  });
+
+  // Non-doctor account cannot be assigned
+  const invalidRes = await api.POST({ json: async () => ({ action: 'assign', cubicleId: 1, doctorId: nonDoctorId }) });
+  assert.equal(invalidRes.status, 409);
+  assert.equal(cubicles[0].doctorId, null);
+
+  // Registered doctor CAN be assigned even while Nurse occupies cubicle 1
+  const validRes = await api.POST({ json: async () => ({ action: 'assign', cubicleId: 1, doctorId }) });
+  assert.equal(validRes.status, 200);
+  assert.equal(cubicles[0].doctorId, doctorId);
+  assert.equal(userCubicles.length, 1);
+});

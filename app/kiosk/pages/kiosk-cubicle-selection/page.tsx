@@ -8,6 +8,8 @@ import { CubicleLayoutStyle, CubicleLayoutClasses } from './constants/cubicleLay
 import { requiresDoctorSelection, parseDoctorSelectionService } from '@/app/kiosk/lib/doctorSelection';
 import { loadDoctorOptions } from '@/app/kiosk/lib/loadDoctorOptions';
 
+export const dynamic = 'force-dynamic';
+
 /** Selected service and triage metadata supplied by the preceding kiosk screens. */
 interface KioskCubicleSelectionPageProps {
   searchParams: Promise<{ serviceId?: string; type?: string; subcategory?: string }>;
@@ -36,7 +38,7 @@ export default async function KioskCubicleSelectionPage({ searchParams }: KioskC
     if (subcategory) params.set('subcategory', subcategory);
     redirect(`/kiosk/pages/sms-input?${params}`);
   }
-  const cubicles = await loadDoctorOptions({ db, directory: supabaseAdmin, service: service.label_en, subcategory, signal });
+  const cubicles = await loadDoctorOptions({ db: supabaseAdmin, directory: supabaseAdmin, service: service.label_en, subcategory, signal });
   return <div className={CubicleLayoutClasses.container} style={CubicleLayoutStyle.container}>
     <div className={CubicleLayoutClasses.contentWrapper} style={CubicleLayoutStyle.contentWrapper}>
       <header className={CubicleLayoutClasses.headerWrapper} style={CubicleLayoutStyle.headerWrapper}><CubicleHeader /></header>

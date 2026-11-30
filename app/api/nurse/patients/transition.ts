@@ -59,10 +59,10 @@ async function hasPatientScope(db: SupabaseClient, userId: string | number, auth
   if ([links, services, rooms, doctors, station].some(result => result.error)) return null;
   if (!isRecord(station.data)) return false;
   const cubicle = station.data;
+  if (records(doctors.data).some(doctor => doctor.id === cubicle.doctorId)) return true;
   const claimed = records(links.data);
   if (claimed.length) return claimed.some(link => link.cubicle_id === cubicle.id);
   return records(services.data).some(link => link.service === patient.service)
-    || records(doctors.data).some(doctor => doctor.id === cubicle.doctorId)
     || records(rooms.data).some(room => room.service === cubicle.category && room.room === cubicle.room
       && (room.subcategory == null || room.subcategory === cubicle.subcategory));
 }

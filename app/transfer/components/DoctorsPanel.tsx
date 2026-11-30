@@ -131,16 +131,6 @@ export function DoctorsPanel() {
     return groups;
   }, [cubicles]);
 
-  const handleAddClick = () => {
-    setEditingDoctor(null);
-    setFormName('');
-    setFormSpecialty('');
-    setFormActive(true);
-    setFormError('');
-    setFormSuccess('');
-    setShowModal(true);
-  };
-
   const handleEditClick = (doc: Doctor) => {
     setEditingDoctor(doc);
     setFormName(doc.full_name);
@@ -346,17 +336,8 @@ export function DoctorsPanel() {
             {transferTexts.noRoomsConfiguredTitle}
           </p>
           <p className={doctorsPanelStyles.emptyStateDesc}>
-            {transferTexts.addDoctorFirstNotice}
+            No registered doctor accounts exist yet. Create a user with the Doctor role in Superadmin &gt; Users.
           </p>
-          {canManageDirectory && (
-            <button
-              type="button"
-              onClick={handleAddClick}
-              className={doctorsPanelStyles.addDoctorBtn}
-            >
-              {transferTexts.addDoctorBtn}
-            </button>
-          )}
         </div>
       ) : filteredDoctors.length === 0 ? (
         <div className={doctorsPanelStyles.emptyStateCard}>
@@ -526,26 +507,15 @@ export function DoctorsPanel() {
                       const isThisDoctor = !!selectedDoctor && cube.doctorId === selectedDoctor.id;
                       const isOtherDoctor = !!cube.doctorId && !isThisDoctor;
                       const isSaving = savingCubicleId === cube.id;
-                      const isOccupiedByOther = Boolean(
-                        cube.occupiedBy && (
-                          !selectedDoctor || (
-                            selectedDoctor.userId != null
-                              ? cube.occupiedBy.userId !== selectedDoctor.userId
-                              : cube.occupiedBy.username !== (selectedDoctor.username || selectedDoctor.full_name)
-                          )
-                        )
-                      );
 
                       return (
                         <button
                           key={cube.id}
                           type="button"
-                          disabled={!selectedDoctor || isSaving || !editableCubicleIds.includes(cube.id) || isOccupiedByOther}
+                          disabled={!selectedDoctor || isSaving || !editableCubicleIds.includes(cube.id)}
                           onClick={() => handleToggleAssign(cube)}
                           title={
-                            isOccupiedByOther
-                              ? `In use by ${cube.occupiedBy?.username}. Cannot reassign while occupied.`
-                              : !selectedDoctor
+                            !selectedDoctor
                               ? 'Select a doctor above to manage this cubicle'
                               : isThisDoctor
                               ? `Assigned to ${selectedDoctor.full_name}. Tap to unassign.`
@@ -554,14 +524,12 @@ export function DoctorsPanel() {
                               : `Unassigned. Tap to assign to ${selectedDoctor.full_name}.`
                           }
                           className={`${doctorsPanelStyles.cubicleTileBase} ${
-                            isOccupiedByOther
-                              ? 'opacity-60 bg-slate-100 dark:bg-[#1a1a1a] border-slate-200 dark:border-[#2e2e2e] cursor-not-allowed text-slate-400 dark:text-[#737373]'
-                              : isThisDoctor
+                            isThisDoctor
                               ? doctorsPanelStyles.cubicleTileThisDoctor
                               : isOtherDoctor
                               ? doctorsPanelStyles.cubicleTileOtherDoctor
                               : doctorsPanelStyles.cubicleTileUnassigned
-                          } ${(!selectedDoctor || isSaving) && !isOccupiedByOther ? doctorsPanelStyles.cubicleTileDisabled : ''}`}
+                          } ${!selectedDoctor || isSaving ? doctorsPanelStyles.cubicleTileDisabled : ''}`}
                         >
                           {/* Top Header of Tile */}
                           <div className="flex items-center justify-between w-full gap-2">
@@ -587,14 +555,7 @@ export function DoctorsPanel() {
 
                           {/* Doctor Assignment Status */}
                           <div className="w-full">
-                            {isOccupiedByOther ? (
-                              <div className="flex flex-col gap-1 min-w-0">
-                                <span className="text-[9px] leading-tight px-1.5 py-0.5 rounded font-medium bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/50 whitespace-nowrap inline-flex items-center gap-1">
-                                  <i className="bx bx-lock-alt text-xs text-amber-600 dark:text-amber-400" />
-                                  <span>In use: {cube.occupiedBy?.username} (Locked)</span>
-                                </span>
-                              </div>
-                            ) : assignedName ? (
+                            {assignedName ? (
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {isThisDoctor && (
                                   <span className="w-3.5 h-3.5 rounded-full bg-white text-blue-600 flex items-center justify-center text-[10px] font-black shrink-0">
@@ -617,7 +578,19 @@ export function DoctorsPanel() {
                               </span>
                             )}
 
-                            {!isOccupiedByOther && selectedDoctor && (
+                            {cube.occupiedBy && (
+                              <span
+                                className={`mt-1 text-[9px] leading-tight px-1.5 py-0.5 rounded font-medium whitespace-nowrap inline-flex items-center gap-1 ${
+                                  isThisDoctor
+                                    ? 'bg-blue-800/70 text-blue-100 border border-blue-400/40'
+                                    : 'bg-slate-100 dark:bg-[#242424] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#333]'
+                                }`}
+                              >
+                                Staff on duty: {cube.occupiedBy.username}
+                              </span>
+                            )}
+
+                            {selectedDoctor && (
                               <p
                                 className={`text-[10px] mt-1 whitespace-nowrap ${
                                   isThisDoctor

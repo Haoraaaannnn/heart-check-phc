@@ -412,6 +412,15 @@ export function StationSetupModal({
                           Room {cub.room} · {cub.category}
                           {cub.subcategory ? ` (${cub.subcategory})` : ''}
                         </span>
+                        {cub.doctorName && (
+                          <span
+                            className={`mt-1 text-[10px] font-semibold break-words whitespace-normal leading-tight ${
+                              isSelected ? 'text-white/95' : 'text-blue-700 dark:text-blue-300'
+                            }`}
+                          >
+                            Dr. {cub.doctorName}
+                          </span>
+                        )}
                         {isOccupiedByOther && (
                           <span className="mt-1.5 text-[9px] leading-tight px-1.5 py-0.5 rounded font-medium bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/50 whitespace-nowrap">
                             In use: {cub.occupiedBy?.username} (Locked)

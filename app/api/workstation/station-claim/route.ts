@@ -83,6 +83,7 @@ export async function GET(request: Request) {
     userServicesResult,
     allOccupiedCountersResult,
     allOccupiedCubiclesResult,
+    doctorsResult,
   ] = await Promise.all([
     supabaseAdmin
       .from('counters')
@@ -115,7 +116,10 @@ export async function GET(request: Request) {
       .select('counter, user_id, users(id, username, auth_id)'),
     supabaseAdmin
       .from('user_cubicles')
-      .select('cubicle_id, user_id, users(id, username, auth_id)'),
+      .select('cubicle_id, user_id, users(id, username, auth_id, role)'),
+    supabaseAdmin
+      .from('doctors')
+      .select('id, full_name, auth_id'),
   ]);
 
   if (countersResult.error || cubiclesResult.error || servicesResult.error) {
@@ -170,10 +174,11 @@ export async function GET(request: Request) {
     }
   }
 
-  // Map cubicle occupancy by other users, omitting stale records
+  // Map cubicle occupancy by other non-doctor staff, omitting stale records
   const cubicleOccupancy: Record<number, { userId: number; username: string }> = {};
   for (const item of allOccupiedCubiclesResult.data ?? []) {
-    const userObj = item.users as { id?: number; username?: string; auth_id?: string } | null;
+    const userObj = item.users as { id?: number; username?: string; auth_id?: string; role?: string } | null;
+    if (userObj?.role === 'doctor') continue;
     if (item.user_id !== staffUser.id && userObj?.username) {
       if (isUserStale(item.user_id, userObj.auth_id)) {
         staleUserIds.add(item.user_id);
@@ -188,26 +193,11 @@ export async function GET(request: Request) {
     }
   }
 
-  // Asynchronously purge stale claims from inactive sessions
+  // Asynchronously purge stale desk claims from inactive sessions (never clear Transfer's cubicle.doctorId)
   if (staleUserIds.size > 0) {
     const staleArray = Array.from(staleUserIds);
     void (async () => {
       try {
-        const { data: staleUsers } = await supabaseAdmin
-          .from('users')
-          .select('auth_id')
-          .in('id', staleArray);
-        const staleAuthIds = (staleUsers ?? []).map((u) => u.auth_id).filter((id): id is string => typeof id === 'string');
-        if (staleAuthIds.length > 0) {
-          const { data: staleDoctors } = await supabaseAdmin
-            .from('doctors')
-            .select('id')
-            .in('auth_id', staleAuthIds);
-          const staleDoctorIds = (staleDoctors ?? []).map((d) => d.id).filter((id): id is string => typeof id === 'string');
-          if (staleDoctorIds.length > 0) {
-            await supabaseAdmin.from('cubicle').update({ doctorId: null }).in('doctorId', staleDoctorIds);
-          }
-        }
         await Promise.all([
           supabaseAdmin.from('user_counters').delete().in('user_id', staleArray),
           supabaseAdmin.from('user_cubicles').delete().in('user_id', staleArray),
@@ -218,9 +208,29 @@ export async function GET(request: Request) {
     })();
   }
 
+  const doctorNameById = new Map<string, string>();
+  let callerDoctorId: string | null = null;
+  for (const doc of doctorsResult.data ?? []) {
+    if (doc.id && doc.full_name) doctorNameById.set(doc.id, doc.full_name);
+    if (doc.auth_id === guard.user.id && doc.id) callerDoctorId = doc.id;
+  }
+
   const savedCounters = (userCountersResult.data ?? []).map((c) => c.counter);
   const savedCubicles = (userCubiclesResult.data ?? []).map((c) => c.cubicle_id);
   const savedServices = (userServicesResult.data ?? []).map((s) => s.service);
+
+  const isDoctorRole = staffUser.role === 'doctor';
+  const transferAssignedCubicle = isDoctorRole && callerDoctorId
+    ? (cubiclesResult.data ?? []).find((cub) => cub.doctorId === callerDoctorId) ?? null
+    : null;
+
+  const effectiveCubicleId = isDoctorRole
+    ? (transferAssignedCubicle?.id ?? null)
+    : (savedCubicles[0] ?? null);
+
+  const effectiveServices = isDoctorRole && savedServices.length === 0 && transferAssignedCubicle?.category
+    ? [transferAssignedCubicle.category]
+    : savedServices;
 
   const rawConfig = guard.user.user_metadata?.station_config;
   const savedConfig = (rawConfig && typeof rawConfig === 'object' ? rawConfig : null) as {
@@ -237,12 +247,13 @@ export async function GET(request: Request) {
         role: staffUser.role,
         username: staffUser.username,
       },
+      stationLockedByTransfer: isDoctorRole,
       currentAssignment: {
-        counter: savedCounters[0] ?? null,
-        cubicleId: savedCubicles[0] ?? null,
-        services: savedServices,
+        counter: isDoctorRole ? null : (savedCounters[0] ?? null),
+        cubicleId: effectiveCubicleId,
+        services: effectiveServices,
       },
-      savedConfiguration: savedConfig,
+      savedConfiguration: isDoctorRole ? null : savedConfig,
       counters: (countersResult.data ?? []).map((c) => ({
         counter_number: c.counter_number,
         label: c.label || `Counter ${c.counter_number}`,
@@ -256,6 +267,7 @@ export async function GET(request: Request) {
         room: cub.room,
         subcategory: cub.subcategory,
         doctorId: cub.doctorId,
+        doctorName: cub.doctorId ? (doctorNameById.get(cub.doctorId) ?? null) : null,
         on_break: Boolean(cub.on_break),
         occupiedBy: cubicleOccupancy[cub.id] ?? null,
       })),
@@ -425,53 +437,73 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Selected cubicle does not exist.' }, { status: 400 });
     }
 
-    // Verify cubicle is not actively occupied by another staff account
+    // Doctors cannot self-select or switch cubicles; their cubicle comes strictly from Transfer assignment
+    if (staffUser.role === 'doctor') {
+      const { data: doctorRow } = await supabaseAdmin
+        .from('doctors')
+        .select('id')
+        .eq('auth_id', guard.user.id)
+        .maybeSingle();
+
+      const { data: transferCubicle } = doctorRow?.id
+        ? await supabaseAdmin
+            .from('cubicle')
+            .select('id, cubicleNum')
+            .eq('doctorId', doctorRow.id)
+            .maybeSingle()
+        : { data: null };
+
+      if (!transferCubicle) {
+        return NextResponse.json(
+          { error: 'Doctor cubicle assignments are managed from the Transfer station.' },
+          { status: 403 }
+        );
+      }
+
+      if (transferCubicle.id !== cubicleId) {
+        return NextResponse.json(
+          { error: 'Your cubicle is assigned by Transfer and cannot be changed.' },
+          { status: 403 }
+        );
+      }
+
+      await Promise.all([
+        supabaseAdmin.from('user_counters').delete().eq('user_id', staffUser.id),
+        supabaseAdmin.from('user_cubicles').delete().eq('user_id', staffUser.id),
+      ]);
+
+      await supabaseAdmin.from('user_services').delete().eq('user_id', staffUser.id);
+      const serviceRows = cleanServices.map((service) => ({
+        user_id: staffUser.id,
+        service,
+      }));
+      await supabaseAdmin.from('user_services').insert(serviceRows);
+
+      return NextResponse.json({
+        success: true,
+        workstation: 'nurse',
+        cubicleId: transferCubicle.id,
+        cubicleNum: transferCubicle.cubicleNum,
+        services: cleanServices,
+      });
+    }
+
+    // Verify cubicle is not actively occupied by another non-doctor staff account (nurses share cubicles with doctors)
     const { data: existingCubicleOccupant } = await supabaseAdmin
       .from('user_cubicles')
-      .select('user_id, users(username)')
+      .select('user_id, users(username, role)')
       .eq('cubicle_id', cubicleId)
       .neq('user_id', staffUser.id)
       .maybeSingle();
 
     if (existingCubicleOccupant) {
-      const occupantObj = existingCubicleOccupant.users as { username?: string } | null;
-      const occupantName = occupantObj?.username || 'another staff account';
-      return NextResponse.json(
-        { error: `${cubicleRecord.cubicleNum || `Cubicle ${cubicleId}`} is currently in use by ${occupantName}. Other accounts cannot select this cubicle while occupied.` },
-        { status: 409 }
-      );
-    }
-
-    // Verify cubicle is not actively occupied by another doctor account
-    if (cubicleRecord.doctorId) {
-      const { data: cubicleDoctor } = await supabaseAdmin
-        .from('doctors')
-        .select('id, full_name, auth_id')
-        .eq('id', cubicleRecord.doctorId)
-        .maybeSingle();
-
-      if (cubicleDoctor?.auth_id && cubicleDoctor.auth_id !== guard.user.id) {
-        const { data: docUser } = await supabaseAdmin
-          .from('users')
-          .select('id')
-          .eq('auth_id', cubicleDoctor.auth_id)
-          .maybeSingle();
-
-        if (docUser?.id) {
-          const { data: docOccupant } = await supabaseAdmin
-            .from('user_cubicles')
-            .select('cubicle_id')
-            .eq('user_id', docUser.id)
-            .eq('cubicle_id', cubicleId)
-            .maybeSingle();
-
-          if (docOccupant) {
-            return NextResponse.json(
-              { error: `${cubicleRecord.cubicleNum || `Cubicle ${cubicleId}`} is currently in use by Dr. ${cubicleDoctor.full_name}. Other accounts cannot select this cubicle while occupied.` },
-              { status: 409 }
-            );
-          }
-        }
+      const occupantObj = existingCubicleOccupant.users as { username?: string; role?: string } | null;
+      if (occupantObj?.role !== 'doctor') {
+        const occupantName = occupantObj?.username || 'another staff account';
+        return NextResponse.json(
+          { error: `${cubicleRecord.cubicleNum || `Cubicle ${cubicleId}`} is currently in use by ${occupantName}. Other accounts cannot select this cubicle while occupied.` },
+          { status: 409 }
+        );
       }
     }
 
@@ -488,33 +520,6 @@ export async function POST(request: Request) {
 
     if (insertCubicleErr) {
       return NextResponse.json({ error: 'Failed to assign cubicle.' }, { status: 500 });
-    }
-
-    // If caller is a physician, link this cubicle to doctor record and detach any previous cubicle
-    let doctorIdToLink: string | null = null;
-    const { data: doctorByAuth } = await supabaseAdmin
-      .from('doctors')
-      .select('id')
-      .eq('auth_id', guard.user.id)
-      .maybeSingle();
-
-    if (doctorByAuth?.id) {
-      doctorIdToLink = doctorByAuth.id;
-    } else if (staffUser.username) {
-      const { data: doctorByName } = await supabaseAdmin
-        .from('doctors')
-        .select('id')
-        .ilike('full_name', `%${staffUser.username.trim()}%`)
-        .maybeSingle();
-      if (doctorByName?.id) {
-        doctorIdToLink = doctorByName.id;
-        await supabaseAdmin.from('doctors').update({ auth_id: guard.user.id }).eq('id', doctorByName.id);
-      }
-    }
-
-    if (doctorIdToLink) {
-      await supabaseAdmin.from('cubicle').update({ doctorId: null }).eq('doctorId', doctorIdToLink);
-      await supabaseAdmin.from('cubicle').update({ doctorId: doctorIdToLink }).eq('id', cubicleId);
     }
 
     // Atomic services update
@@ -575,15 +580,11 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const workstation = searchParams.get('workstation');
 
-  // Detach doctor assignment if caller has an active doctor directory record
-  const { data: doctorRow } = await supabaseAdmin
-    .from('doctors')
-    .select('id')
-    .eq('auth_id', guard.user.id)
-    .maybeSingle();
-
-  if (doctorRow?.id && (workstation === 'nurse' || !workstation)) {
-    await supabaseAdmin.from('cubicle').update({ doctorId: null }).eq('doctorId', doctorRow.id);
+  if (staffUser.role === 'doctor' && (workstation === 'nurse' || !workstation)) {
+    return NextResponse.json(
+      { error: 'Doctor cubicle assignments are managed from the Transfer station and cannot be removed here.' },
+      { status: 403 }
+    );
   }
 
   if (workstation === 'registration') {
