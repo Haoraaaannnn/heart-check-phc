@@ -1,7 +1,9 @@
 # Heart Check PHC: A Kiosk-Based Queue Management and Analytics System — Setup and Seeding Guide
 
+**Last Updated:** 2026-11-30
+
 ## Overview
-This guide explains how to install and run the frontend, backend, and seeder for Heart Check PHC. It also explains how to automate simulated patient seeding.
+This guide explains how to install and run the frontend, backend, database migrations, and seeder for Heart Check PHC. It also explains how to automate simulated patient seeding.
 
 ---
 
@@ -33,13 +35,34 @@ npm install
 
 ### Run the frontend
 
+Default HTTPS development mode (recommended — launches the local Caddy HTTPS gateway via `scripts/dev-https.mjs`, wrapping Next.js on `127.0.0.1:3000` so WebUSB, Web Serial, and secure session cookies work cleanly):
+
 ```bash
 npm run dev
 ```
 
 Open the app in your browser:
 
+- `https://localhost`
+
+For plain HTTP local development without the Caddy HTTPS gateway:
+
+```bash
+npm run dev:plain
+```
+
+Open the app in your browser:
+
 - `http://localhost:3000`
+
+### Additional npm operational scripts
+
+- `npm run proxy` — Runs the standalone Caddy reverse proxy (`caddy run --config ./Caddyfile`).
+- `npm run db:sync` — Runs the offline database sync utility (`node ./scripts/sync-offline-db.mjs`).
+
+### Apply SQL Database Migrations
+
+Before running against a fresh or updated Supabase PostgreSQL instance, review and apply the required SQL migration scripts in [`docs/migrations/`](../migrations/README.md) (`docs/migrations/*.sql`) via the Supabase SQL Editor.
 
 ---
 
@@ -61,7 +84,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Add Supabase environment variables
+### Add environment variables
 
 Create a `.env.local` file in the repository root (next to `README.md`):
 
@@ -69,9 +92,14 @@ Create a `.env.local` file in the repository root (next to `README.md`):
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+PHONE_ENCRYPTION_SECRET=your-high-entropy-phone-encryption-secret
+DEEPGRAM_API_KEY=your-deepgram-api-key
+UNISMS_API_KEY=your-unisms-api-key
+UNISMS_SENDER_ID=your-optional-sender-id
+NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-> Note: This file is local only. Do not commit your keys to public repositories.
+> Note: This file is local only. Do not commit secrets or API keys to public repositories. Never expose `SUPABASE_SERVICE_ROLE_KEY`, `PHONE_ENCRYPTION_SECRET`, `DEEPGRAM_API_KEY`, or `UNISMS_API_KEY` via `NEXT_PUBLIC_` variables.
 
 ### Run the backend
 
@@ -83,11 +111,14 @@ python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 The backend API endpoints are:
 
-- `http://localhost:8000/health`
-- `http://localhost:8000/api/dashboard-data`
-- `http://localhost:8000/api/available-years`
-- `http://localhost:8000/api/monthly-breakdown/{year}`
-- `http://localhost:8000/api/export-excel`
+- `GET http://localhost:8000/health`
+- `GET http://localhost:8000/api/dashboard-data`
+- `GET http://localhost:8000/api/available-years`
+- `GET http://localhost:8000/api/monthly-breakdown/{year}`
+- `GET http://localhost:8000/api/daily-drilldown`
+- `GET http://localhost:8000/api/available-export-dates`
+- `GET http://localhost:8000/api/export-excel`
+- `POST http://localhost:8000/api/import-file`
 
 ---
 
@@ -119,31 +150,21 @@ python import_seeder_to_supabase.py
 
 This reads `simulated_patients.csv` and inserts records into the Supabase `patients` table.
 
-Optional limit control:
-
-```bash
-SEED_IMPORT_LIMIT=100 python import_seeder_to_supabase.py
-```
-
 ---
 
 ## 5. Automatic seeding
 
-If you want the simulated patient data to refresh automatically, use a small shell wrapper and cron/scheduler.
-
-### Create an auto-seed script
-
-Create `python_backend/auto_seed.sh` with these contents:
+If you want the simulated patient data to refresh automatically, the repository already includes a shell wrapper at `python_backend/auto_seed.sh`:
 
 ```bash
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
 source ./venv/bin/activate
-python db_seeder.py
+python db_seeder.py "$@"
 ```
 
-Make it executable:
+Ensure it is executable:
 
 ```bash
 chmod +x python_backend/auto_seed.sh
@@ -187,13 +208,15 @@ Then the cron job will regenerate and import fresh data automatically.
 ## 6. Full run order
 
 1. Clone repository
-2. Install frontend dependencies: `npm install`
-3. Install backend dependencies: `cd python_backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt`
-4. Set up `.env.local` with Supabase values
-5. Start backend: `python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000`
-6. Start frontend: `npm run dev`
-7. Seed data manually: `python python_backend/db_seeder.py`
-8. Import seed data if needed: `python python_backend/import_seeder_to_supabase.py`
+2. Apply required SQL migrations from `docs/migrations/*.sql` in Supabase
+3. Install frontend dependencies: `npm install`
+4. Install backend dependencies: `cd python_backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt`
+5. Set up `.env.local` with Supabase, encryption, TTS/SMS, and API URL values
+6. Start backend: `python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000`
+7. Start frontend: `npm run dev` (HTTPS at `https://localhost`, or `npm run dev:plain` for HTTP at `http://localhost:3000`)
+8. Optional utility scripts: `npm run proxy` (standalone Caddy proxy) or `npm run db:sync` (offline DB sync)
+9. Seed data manually if needed: `python python_backend/db_seeder.py`
+10. Import seed data if needed: `python python_backend/import_seeder_to_supabase.py`
 
 ---
 

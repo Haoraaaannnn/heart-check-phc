@@ -1,19 +1,19 @@
 # Python Backend API Endpoints Reference
 
-This document provides a comprehensive technical reference for all HTTP endpoints exposed by the Heart Check PHC FastAPI backend in [main.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py).
+This document provides a comprehensive technical reference for all HTTP endpoints exposed by the Heart Check PHC FastAPI backend in [main.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py).
 
 ---
 
 ## 1. Server Configuration and Networking
 
 ### 1.1 Host and Port Configuration
-- **Default Host:** `0.0.0.0` (binds to all network interfaces).
-- **Default Port:** `8000`.
-- **Runtime Command:** `python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000` or `python run.py`.
-- **Classification:** Configurable via startup flags or [run.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/run.py); hardcoded defaults in script.
+- **Default Local Host (`run.py`):** `127.0.0.1` (loopback-only for safe local execution alongside Next.js / Cloudflare Tunnel).
+- **Default Port:** `8000` (containers via `Dockerfile` bind to `0.0.0.0` using `${PORT:-8000}`; Hugging Face Spaces `app.py` binds to `0.0.0.0:7860`).
+- **Runtime Command:** `python run.py` (local `127.0.0.1:8000`) or `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}` (containerized/cloud deployment).
+- **Classification:** Configurable via startup flags or `PORT` environment variable; defaults defined in [run.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/run.py).
 
 ### 1.2 Cross-Origin Resource Sharing (CORS)
-The server configures `CORSMiddleware` in [main.py:L44-L50](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L44-L50).
+The server configures `CORSMiddleware` in [main.py:L44-L50](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L44-L50).
 
 - **Allowed Origins:**
   - Evaluated dynamically from the `ALLOWED_ORIGINS` environment variable (comma-delimited list).
@@ -27,7 +27,7 @@ The server configures `CORSMiddleware` in [main.py:L44-L50](file:///home/jensen/
 - **Allow Credentials:** `True`.
 
 ### 1.3 Database Connection Configuration
-The backend connects to Supabase REST API via `httpx.Client(timeout=30.0)` in [main.py:L68](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L68).
+The backend connects to Supabase REST API via `httpx.Client(timeout=30.0)` in [main.py:L68](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L68).
 
 - **Environment Variables:**
   - `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL (e.g., `https://xyzcompany.supabase.co`).
@@ -42,7 +42,7 @@ The backend connects to Supabase REST API via `httpx.Client(timeout=30.0)` in [m
   - The client probes page 0 with `Prefer: count=exact` and parses `Content-Range` to concurrently fetch remaining pages in parallel via `concurrent.futures.ThreadPoolExecutor` when records exceed 1000, or falls back to sequential pagination.
 
 ### 1.4 In-Memory Caching Architecture
-To maintain sub-second response times and prevent repetitive full-table scans, [main.py:L74-L80](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L74-L80) implements an in-memory Time-To-Live (TTL) cache:
+To maintain sub-second response times and prevent repetitive full-table scans, [main.py:L74-L80](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L74-L80) implements an in-memory Time-To-Live (TTL) cache:
 
 - **Cache TTL:** `CACHE_TTL_SECONDS = 300` (5 minutes, hardcoded constant).
 - **Cache Stores:**
@@ -56,6 +56,23 @@ To maintain sub-second response times and prevent repetitive full-table scans, [
   - Manual invalidation via query parameter `?refresh=true` on supported endpoints.
   - Automatic full invalidation when records are committed via `POST /api/import-file`.
 
+### 1.5 Authentication and Role-Based Access Control (`verify_auth_token`)
+Implemented in `verify_auth_token(request: Request, allowed_roles: list[str] | None = None)` in [main.py:L82-L160](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L82-L160).
+
+- **Accepted Credential Sources (in order):**
+  1. `Authorization: Bearer <token>` matching `SUPABASE_SERVICE_ROLE_KEY` (grants server-to-server `superadmin` context immediately).
+  2. `Authorization: Bearer <jwt>` Supabase user access token.
+  3. Same-origin Supabase browser session cookie (`*auth-token*`, parsing JSON array `[access_token, ...]`, JSON object `{ "access_token": ... }`, or raw token string).
+- **Verification & Role Lookup:** Validates the JWT against `GET {SUPABASE_URL}/auth/v1/user` (`timeout=5.0`), then queries `{SUPABASE_URL}/rest/v1/users?select=id,role&auth_id=eq.{user_id}` (`timeout=5.0`) when `allowed_roles` is specified.
+- **Error Responses:**
+  - `401 Unauthorized`: Missing, invalid, or expired token/session.
+  - `403 Forbidden`: Authenticated user lacks one of the permitted roles.
+  - `500 Internal Server Error`: Supabase auth configuration missing or staff permission lookup failed.
+- **Role Matrix by Endpoint:**
+  - **Analytics & Export (`superadmin`, `admin`, `registration`, `staff`, `nurse`, `doctor`):** `/api/dashboard-data`, `/api/daily-drilldown`, `/api/available-export-dates`, `/api/export-excel`.
+  - **Data Ingestion (`superadmin`, `admin` only):** `/api/import-file`.
+  - **Unauthenticated Utility Routes:** `/health`, `/api/available-years`, `/api/monthly-breakdown/{year}`.
+
 ---
 
 ## 2. Comprehensive Endpoint Catalog
@@ -64,7 +81,7 @@ To maintain sub-second response times and prevent repetitive full-table scans, [
 
 ### Endpoint: Health Check
 - **Route:** `GET /health`
-- **Controller Function:** `health_check()` in [main.py:L276-L279](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L276-L279)
+- **Controller Function:** `health_check()` in [main.py:L356-L359](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L356-L359)
 - **Description:** Verifies that the FastAPI process is running and accepting HTTP requests.
 - **Query Parameters:** None.
 - **Request Body:** None.
@@ -82,7 +99,8 @@ To maintain sub-second response times and prevent repetitive full-table scans, [
 
 ### Endpoint: Dashboard Analytics Data
 - **Route:** `GET /api/dashboard-data`
-- **Controller Function:** `get_dashboard_data(range: str = DEFAULT_RANGE)` in [main.py:L282-L327](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L282-L327)
+- **Controller Function:** `get_dashboard_data(request: Request, range: str = DEFAULT_RANGE)` in [main.py:L362-L407](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L362-L407)
+- **Authentication:** Requires `verify_auth_token` with `allowed_roles=["superadmin", "admin", "registration", "staff", "nurse", "doctor"]`.
 - **Description:** Primary analytics payload serving the Administrative Workstation overview, queue metrics, service distribution, bottleneck detection, 5-model forecasting, and staffing recommendations.
 
 #### Parameters:
@@ -91,7 +109,7 @@ To maintain sub-second response times and prevent repetitive full-table scans, [
 | `range` | Query | `string` | No | `"90d"` | Configurable via query parameter | Date window filter. Accepted tokens: `"90d"`, `"180d"`, `"365d"`, `"all"`, or a 4-digit calendar year (e.g. `"2024"`). |
 
 #### Parameter Parsing and Date Resolution:
-Implemented in `resolve_date_range(range_param: str)` in [main.py:L255-L274](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L255-L274):
+Implemented in `resolve_date_range(range_param: str)` in [main.py:L334-L353](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L334-L353):
 - If `range == "all"`: Returns `(None, None)`. The query fetches all historical records without date boundaries.
 - If `range` is 4 digits (e.g., `"2024"`): Filters `created_at >= 2024-01-01` and `created_at < 2025-01-01`.
 - If rolling range (`"90d"`, `"180d"`, `"365d"`):
@@ -112,20 +130,27 @@ Returns a JSON object generated by `generate_report(df)`:
       "visit_date": "2026-10-07",
       "total_patients": 142,
       "avg_wait_registration": 8.42,
+      "avg_service_registration": 4.10,
       "avg_wait_consultation": 24.15,
+      "avg_service_consultation": 14.50,
+      "avg_service_carryout": 6.10,
       "avg_total_time": 68.30
     }
   ],
   "hourly_pattern": [
     {
       "hour": 8,
-      "avg_patients": 28,
+      "time_label": "08:00–09:00",
+      "avg_patients": 28.0,
+      "kiosk_patients": 28.0,
+      "reg_patients": 26.5,
+      "consult_patients": 22.0,
+      "carryout_patients": 18.0,
       "avg_wait_registration": 12.30,
       "avg_service_registration": 4.10,
       "avg_wait_consultation": 35.20,
       "avg_service_consultation": 14.50,
-      "avg_service_carryout": 6.10,
-      "time_label": "08:00–09:00"
+      "avg_service_carryout": 6.10
     }
   ],
   "service_distribution": [
@@ -234,13 +259,15 @@ Returns a JSON object generated by `generate_report(df)`:
     "status": "Forecast computed",
     "best_algorithm": "ARIMA",
     "next_day_forecast": 145,
-    "algorithmic_conclusion": "Based on historical backtesting, ARIMA yielded the lowest MAE. Next-day forecast: 145 patients.",
+    "naive_mae": 13.80,
+    "algorithmic_conclusion": "Based on historical walk-forward backtesting, ARIMA yielded the lowest MAE. Next-day forecast: 145 patients. MASE = 0.7717 (beats seasonal-naive baseline).",
     "evaluation_metrics": {
-      "SMA": { "MAE": 14.21, "RMSE": 18.52 },
-      "WMA": { "MAE": 12.84, "RMSE": 16.33 },
-      "EMA": { "MAE": 13.05, "RMSE": 17.11 },
-      "Linear Regression": { "MAE": 15.40, "RMSE": 19.88 },
-      "ARIMA": { "MAE": 10.65, "RMSE": 14.12 }
+      "SMA": { "MAE": 14.21, "RMSE": 18.52, "MASE": 1.0297 },
+      "WMA": { "MAE": 12.84, "RMSE": 16.33, "MASE": 0.9304 },
+      "EMA": { "MAE": 13.05, "RMSE": 17.11, "MASE": 0.9457 },
+      "Linear Regression": { "MAE": 15.40, "RMSE": 19.88, "MASE": 1.1159 },
+      "ARIMA": { "MAE": 10.65, "RMSE": 14.12, "MASE": 0.7717 },
+      "Seasonal Naive": { "MAE": 13.80, "RMSE": 17.95, "MASE": 1.0 }
     }
   },
   "lr_chart_data": {
@@ -285,13 +312,14 @@ Returns a JSON object generated by `generate_report(df)`:
 ```
 
 #### Empty State Fallback:
-If no patient records are found in the range, returns `get_empty_data()` in [main.py:L615-L683](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L615-L683) with empty arrays and zero values.
+If no patient records are found in the range, returns `get_empty_data()` in [main.py:L698-L766](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L698-L766) with empty arrays and zero values.
 
 ---
 
 ### Endpoint: Daily Drilldown Analytics
 - **Route:** `GET /api/daily-drilldown`
-- **Controller Function:** `get_daily_drilldown(date_param: str = Query(..., alias="date"))` in [main.py:L329-L457](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L329-L457)
+- **Controller Function:** `get_daily_drilldown(request: Request, date_param: str = Query(..., alias="date"))` in [main.py:L410-L539](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L410-L539)
+- **Authentication:** Requires `verify_auth_token` with `allowed_roles=["superadmin", "admin", "registration", "staff", "nurse", "doctor"]`.
 - **Description:** Provides hour-by-hour distributions, queue stage bottleneck status, peak operational hour, and stage dwell times for a single specified calendar date in Asia/Manila (`UTC+8`).
 
 #### Parameters:
@@ -309,17 +337,22 @@ Cached in `_daily_drilldown_cache` for 300 seconds.
 ```json
 {
   "date": "2024-11-04",
+  "is_historical": true,
   "total_patients": 128,
   "hourly_pattern": [
     {
       "hour": 8,
+      "time_label": "08:00–09:00",
       "avg_patients": 32,
-      "avg_wait_registration": 14.5,
+      "kiosk_patients": null,
+      "reg_patients": 32,
+      "consult_patients": 27,
+      "carryout_patients": 21,
+      "avg_wait_registration": null,
       "avg_service_registration": 4.2,
       "avg_wait_consultation": 38.1,
       "avg_service_consultation": 16.0,
-      "avg_service_carryout": 5.4,
-      "time_label": "08:00–09:00"
+      "avg_service_carryout": 5.4
     }
   ],
   "bottleneck_analysis": {
@@ -329,13 +362,14 @@ Cached in `_daily_drilldown_cache` for 300 seconds.
     "bottleneck_stage": "Registration → Consultation wait"
   },
   "summary": {
+    "is_historical": true,
     "total_patients": 128,
     "avg_total_time": 72.4,
-    "avg_wait_registration": 14.5,
+    "avg_wait_registration": null,
     "avg_wait_consultation": 38.1,
     "system_status": "Elevated",
     "bottleneck_stage": "Registration → Consultation wait",
-    "system_reason": "Registration → Consultation wait is averaging 38.1 min across 128 patients — 8.1 min over the 30-min elevated threshold.",
+    "system_reason": "",
     "peak_hour": "08:00–09:00"
   }
 }
@@ -343,13 +377,14 @@ Cached in `_daily_drilldown_cache` for 300 seconds.
 
 #### Error Codes:
 - `400 Bad Request`: If date format cannot be parsed as `YYYY-MM-DD`.
+- `401 Unauthorized` / `403 Forbidden`: Missing/invalid credentials or unauthorized staff role.
 - `502 Bad Gateway`: If database connection or query fails.
 
 ---
 
 ### Endpoint: Available Years Listing
 - **Route:** `GET /api/available-years`
-- **Controller Function:** `get_available_years()` in [main.py:L460-L492](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L460-L492)
+- **Controller Function:** `get_available_years()` in [main.py:L542-L573](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L542-L573)
 - **Description:** Returns the range of historical years present in the `patients` table.
 - **Optimization:** Executes two lightweight requests (`fetch_supabase_edge`) fetching the single earliest row and single latest row sorted by `created_at` (`limit=1`), rather than downloading thousands of records.
 - **Cache:** Cached in `_years_cache` for 300 seconds.
@@ -364,7 +399,8 @@ Cached in `_daily_drilldown_cache` for 300 seconds.
 
 ### Endpoint: Available Export Dates
 - **Route:** `GET /api/available-export-dates`
-- **Controller Function:** `get_available_export_dates(refresh: bool = False)` in [main.py:L494-L555](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L494-L555)
+- **Controller Function:** `get_available_export_dates(request: Request, refresh: bool = False)` in [main.py:L576-L637](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L576-L637)
+- **Authentication:** Requires `verify_auth_token` with `allowed_roles=["superadmin", "admin", "registration", "staff", "nurse", "doctor"]`.
 - **Description:** Inspects all records in `patients` with non-null `reg_start` timestamps and extracts distinct years, calendar months, and individual calendar days formatted in Asia/Manila time.
 
 #### Parameters:
@@ -395,7 +431,7 @@ Cached in `_export_dates_cache` for 300 seconds.
 
 ### Endpoint: Monthly Breakdown for Year
 - **Route:** `GET /api/monthly-breakdown/{year}`
-- **Controller Function:** `get_monthly_breakdown_for_year(year: int, refresh: bool = False)` in [main.py:L557-L613](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L557-L613)
+- **Controller Function:** `get_monthly_breakdown_for_year(year: int, refresh: bool = False)` in [main.py:L640-L695](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L640-L695)
 - **Description:** Returns month-by-month bottleneck stages, patient counts, and average total stay times for a single specific year.
 
 #### Parameters:
@@ -440,7 +476,8 @@ Queries records with `created_at >= {year}-01-01` and `created_at < {year+1}-01-
 
 ### Endpoint: Export Excel / CSV
 - **Route:** `GET /api/export-excel`
-- **Controller Function:** `export_excel(...)` in [main.py:L685-L831](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L685-L831)
+- **Controller Function:** `export_excel(...)` in [main.py:L768-L915](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L768-L915)
+- **Authentication:** Requires `verify_auth_token` with `allowed_roles=["superadmin", "admin", "registration", "staff", "nurse", "doctor"]`.
 - **Description:** Streams an official Philippine Heart Center Time and Motion Analysis workbook (`.xlsx`) or flat comma-separated values (`.csv`).
 
 #### Parameters:
@@ -461,7 +498,7 @@ Queries records with `created_at >= {year}-01-01` and `created_at < {year+1}-01-
 - For `format="xlsx"`:
   - Media Type: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
   - Filename pattern: `phc_time_motion_export_<filter>.xlsx`
-  - Generated via `build_phc_workbook(df)` in [export.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/analytics/export.py).
+  - Generated via `build_phc_workbook(df)` in [export.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/analytics/export.py).
   - Contains one sheet per calendar day in Asia/Manila local time.
 - For `format="csv"`:
   - Media Type: `text/csv`
@@ -477,26 +514,30 @@ Queries records with `created_at >= {year}-01-01` and `created_at < {year+1}-01-
 
 ### Endpoint: Ingest and Import File
 - **Route:** `POST /api/import-file`
-- **Controller Function:** `import_file(...)` in [main.py:L836-L938](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py#L836-L938)
+- **Controller Function:** `import_file(...)` in [main.py:L921-L1025](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py#L921-L1025)
+- **Authentication:** Requires `verify_auth_token` with `allowed_roles=["superadmin", "admin"]`.
+- **Upload Size Limit:** Enforces `MAX_IMPORT_FILE_SIZE_BYTES = 50 * 1024 * 1024` (50 MB) on both `Content-Length` header and actual body byte length (`413 Payload Too Large`).
 - **Description:** Accepts binary file uploads (.xls, .xlsx, .csv). Parses records matching PHC Time and Motion sheets or standard tabular datasets. Supports dry-run inspection and batched database committing.
 
 #### Parameters:
 | Name | In | Type | Required | Default | Hardcoded vs Dynamic | Description |
 |---|---|---|---|---|---|---|
-| `filename` | Query | `string` | Yes | None | Dynamic | Name of the file being uploaded (e.g. `"2024_OCT.xls"`). Used to select parser and extract year context. |
+| `filename` | Query | `string` | Yes | None | Dynamic | Name of the file being uploaded (e.g. `"2024_OCT.xls"`). Sanitized via `os.path.basename()` against path traversal and used to select parser and extract year context. |
 | `mode` | Query | `string` | No | `"commit"` | Configurable | Operation mode: `"inspect"` (dry-run preview) or `"commit"` (write to database). |
 | `service` | Query | `string` | No | `"Consultation"` | Configurable | Default service assigned to imported rows if unspecified in file. |
 | `is_historical`| Query | `boolean` | No | `true` | Configurable | Sets `is_historical` flag in Supabase patients table. |
 | `batch_size` | Query | `integer` | No | `500` | Configurable | Number of rows per insert request to Supabase. |
-| `request.body` | Body | `bytes` | Yes | None | Dynamic | Raw binary content of the uploaded file. |
+| `request.body` | Body | `bytes` | Yes | None | Dynamic | Raw binary content of the uploaded file (max 50 MB). |
 
 #### Processing Workflow:
-1. Validates non-empty payload bytes.
-2. Invokes `parse_and_process_file(file_bytes, filename, service, is_historical)` in [importer.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py).
-3. If `mode == "inspect"`: Returns metadata, counts, date range, and preview of the first 10 rows without touching the database.
-4. If `mode == "commit"`:
+1. Validates caller role (`superadmin` or `admin`) via `verify_auth_token`.
+2. Checks `Content-Length` header and raw payload byte size against `MAX_IMPORT_FILE_SIZE_BYTES` (50 MB) and rejects empty bodies.
+3. Sanitizes `filename` with `os.path.basename(filename.strip())` to prevent directory traversal (`..`).
+4. Invokes `parse_and_process_file(file_bytes, safe_filename, service, is_historical)` in [importer.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py).
+5. If `mode == "inspect"`: Returns metadata, counts, date range, and preview of the first 10 rows without touching the database.
+6. If `mode == "commit"`:
    - Batch-inserts records into Supabase `patients` table using `insert_records_batch`.
-   - Clears all in-memory caches (`_monthly_cache.clear()`, `_years_cache = None`, `_export_dates_cache = None`, `_daily_drilldown_cache.clear()`) so fresh data is immediately available to dashboard charts.
+   - Clears all five in-memory caches (`_monthly_cache.clear()`, `_years_cache = None`, `_export_dates_cache = None`, `_daily_drilldown_cache.clear()`, `_dashboard_cache.clear()`) so fresh data is immediately available to dashboard charts.
 
 #### Success Response Structure (200 OK):
 ```json
@@ -510,21 +551,23 @@ Queries records with `created_at >= {year}-01-01` and `created_at < {year+1}-01-
   "valid_records": 510,
   "dropped_records": 2,
   "date_range": {
-    "start": "2024-11-04",
+    "start": "2024-11-03",
     "end": "2024-11-28"
   },
   "preview_rows": [
     {
-      "created_at": "2024-11-04T07:15:00+08:00",
+      "created_at": "2024-11-03T23:15:00+0000",
       "patientNum": "123456",
+      "phoneNum": null,
       "service": "Consultation",
+      "cubicleNum": null,
       "status": "Done",
-      "reg_start": "2024-11-04T07:15:00+08:00",
-      "reg_end": "2024-11-04T07:22:00+08:00",
-      "consult_start": "2024-11-04T07:45:00+08:00",
-      "consult_end": "2024-11-04T08:05:00+08:00",
-      "carryout_start": "2024-11-04T08:05:00+08:00",
-      "carryout_end": "2024-11-04T08:14:00+08:00",
+      "reg_start": "2024-11-03T23:15:00+0000",
+      "reg_end": "2024-11-03T23:22:00+0000",
+      "consult_start": "2024-11-03T23:45:00+0000",
+      "consult_end": "2024-11-04T00:05:00+0000",
+      "carryout_start": "2024-11-04T00:05:00+0000",
+      "carryout_end": "2024-11-04T00:14:00+0000",
       "is_historical": true
     }
   ],
@@ -534,6 +577,8 @@ Queries records with `created_at >= {year}-01-01` and `created_at < {year+1}-01-
 ```
 
 #### Error Codes:
-- `400 Bad Request`: Empty payload body or unreadable bytes.
+- `400 Bad Request`: Empty payload body, unreadable bytes, or invalid sanitized filename.
+- `401 Unauthorized` / `403 Forbidden`: Missing/invalid credentials or non-admin role.
+- `413 Payload Too Large`: Uploaded file exceeds `MAX_IMPORT_FILE_SIZE_BYTES` (50 MB).
 - `422 Unprocessable Entity`: No valid milestones or records could be parsed.
 - `500 Internal Server Error`: Parsing or database insert crash.

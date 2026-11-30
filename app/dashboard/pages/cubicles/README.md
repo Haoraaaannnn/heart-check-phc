@@ -84,20 +84,40 @@ The dashboard canvas is built as a focused, uncluttered process network:
 
 ## 2. Directory Layout & Modular Structure
 
+**Last Updated:** 2026-11-30
+
+The active `app/dashboard/pages/cubicles/page.tsx` render tree mounts `CubiclesHeader`, `CubiclesStatsGrid`, and `CubicleProcessGraph` (which opens `ProcessStageModal` on node/cubicle click). Additional flowchart, heatmap, and grid visualization components remain in `components/` as supplementary/legacy modules.
+
 ```
 app/dashboard/pages/cubicles/
 ├── README.md                           # Authoritative developer guide
-├── page.tsx                            # Root orchestrating page component
-├── components/                         # Modular presentation subcomponents
-│   ├── CubicleProcessGraph.tsx         # Clean minimal orthogonal process-graph map canvas
-│   ├── ProcessStageModal.tsx           # On-demand stage detail inspector dialog
-│   ├── CubiclesHeader.tsx              # Top header banner with live Manila clock
-│   ├── CubiclesStatsGrid.tsx           # Metric summary tiles (Total, Available, Occupied, Unavailable)
-│   ├── CubicleCard.tsx                 # Status tile for an individual room
-│   ├── FlowchartInspectionModal.tsx    # Deep patient journey inspection dialog
-│   ├── FlowchartIdleTelemetry.tsx      # Turnaround downtime panel (modular component)
-│   ├── FlowchartSummaryBar.tsx         # KPI telemetry strip (modular component)
-│   └── PipelineStageNode.tsx           # Legacy stage node component
+├── page.tsx                            # Root orchestrating page component (active tree: CubiclesHeader, CubiclesStatsGrid, CubicleProcessGraph)
+├── components/                         # Active and supplementary/legacy presentation subcomponents
+│   ├── CubiclesHeader.tsx              # [Active] Top header banner with live Manila clock
+│   ├── CubiclesStatsGrid.tsx           # [Active] Metric summary tiles (Total, Available, Occupied, Unavailable)
+│   ├── CubicleProcessGraph.tsx         # [Active] Clean minimal orthogonal process-graph map canvas
+│   ├── ProcessStageModal.tsx           # [Active] On-demand stage detail inspector dialog opened from CubicleProcessGraph
+│   ├── BranchingStationBays.tsx        # [Supplementary/Legacy] Branching multi-bay station layout component
+│   ├── CubicleCard.tsx                 # [Supplementary/Legacy] Status tile for an individual cubicle room
+│   ├── CubicleFlowchartMap.tsx         # [Supplementary/Legacy] Alternative flowchart map container
+│   ├── CubicleHeatmapSection.tsx       # [Supplementary/Legacy] Hourly cubicle utilization heatmap section orchestrator
+│   ├── CubiclesGrid.tsx                # [Supplementary/Legacy] Card grid layout for room occupancy tiles
+│   ├── CubiclesLegend.tsx              # [Supplementary/Legacy] Occupancy status color legend
+│   ├── FlowchartArrow.tsx              # [Supplementary/Legacy] Directional connector arrow for flowchart stages
+│   ├── FlowchartCubicleGrid.tsx        # [Supplementary/Legacy] Compact cubicle grid for flowchart views
+│   ├── FlowchartIdleTelemetry.tsx      # [Supplementary/Legacy] Turnaround downtime telemetry panel
+│   ├── FlowchartInspectionModal.tsx    # [Supplementary/Legacy] Deep patient journey inspection dialog
+│   ├── FlowchartStageCard.tsx          # [Supplementary/Legacy] Stage card component for flowchart maps
+│   ├── FlowchartSummaryBar.tsx         # [Supplementary/Legacy] KPI telemetry strip for flowchart maps
+│   ├── HeatmapCell.tsx                 # [Supplementary/Legacy] Individual hourly utilization heatmap cell
+│   ├── HeatmapDetailModal.tsx          # [Supplementary/Legacy] Modal inspecting hourly heatmap cell breakdowns
+│   ├── HeatmapHeaderControls.tsx       # [Supplementary/Legacy] Date and filter toolbar for cubicle heatmap
+│   ├── HeatmapKpiGrid.tsx              # [Supplementary/Legacy] Summary KPI tiles for cubicle heatmap
+│   ├── HeatmapLegend.tsx               # [Supplementary/Legacy] Intensity scale legend for cubicle heatmap
+│   ├── HeatmapTable.tsx                # [Supplementary/Legacy] Tabular hourly matrix for cubicle heatmap
+│   ├── PipelineConnector.tsx           # [Supplementary/Legacy] Horizontal stage pipeline connector
+│   ├── PipelineStageNode.tsx           # [Supplementary/Legacy] Legacy stage node component
+│   └── StationBayCard.tsx              # [Supplementary/Legacy] Individual bay card inside BranchingStationBays
 ├── constants/                          # Decoupled styling tokens and copy dictionaries
 │   ├── cubicles.ts                     # CSS class tokens, process-graph styles, and theme scales
 │   └── cubiclesTexts.ts                # User-facing text strings, labels, and modal copy
@@ -121,15 +141,17 @@ Consult this lookup table to identify the exact file to modify for any visual, t
 | **Edit text copy, labels, placeholders, or modal strings** | `cubiclesTexts.ts` | [cubiclesTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/constants/cubiclesTexts.ts) (`CUBICLES_TEXTS.flowchart.processGraph`) |
 | **Edit process-graph styling tokens, node cards, or borders** | `cubicles.ts` | [cubicles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/constants/cubicles.ts) (`CUBICLES_STYLES.processGraph`) |
 | **Edit stage colors, icons, or badges** | `cubicles.ts` | [cubicles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/constants/cubicles.ts) (`PIPELINE_STAGE_STYLES`) |
-| **Edit orthogonal path coordinates, live dots, or day simulation** | `CubicleProcessGraph.tsx` | [CubicleProcessGraph.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubicleProcessGraph.tsx) |
-| **Edit stage detail inspector modal dialog** | `ProcessStageModal.tsx` | [ProcessStageModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/ProcessStageModal.tsx) |
-| **Edit deep patient journey telemetry modal** | `FlowchartInspectionModal.tsx` | [FlowchartInspectionModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/FlowchartInspectionModal.tsx) |
+| **Edit overall active page layout and composition** | `page.tsx` | [page.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/page.tsx) |
+| **Edit active top header banner or Manila live clock** | `CubiclesHeader.tsx` | [CubiclesHeader.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubiclesHeader.tsx) |
+| **Edit active top summary statistics tiles** | `CubiclesStatsGrid.tsx` | [CubiclesStatsGrid.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubiclesStatsGrid.tsx) |
+| **Edit active orthogonal path coordinates, live dots, or day simulation** | `CubicleProcessGraph.tsx` | [CubicleProcessGraph.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubicleProcessGraph.tsx) |
+| **Edit active stage detail inspector modal dialog** | `ProcessStageModal.tsx` | [ProcessStageModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/ProcessStageModal.tsx) |
 | **Edit pipeline calculation logic & services queries** | `useCubicleFlowchartData.ts` | [useCubicleFlowchartData.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/hooks/useCubicleFlowchartData.ts) |
 | **Edit live cubicle polling or room data** | `useCubiclesData.ts` | [useCubiclesData.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/hooks/useCubiclesData.ts) |
+| **Edit supplementary/legacy flowchart visualization components** | `CubicleFlowchartMap.tsx`, `FlowchartStageCard.tsx`, `FlowchartCubicleGrid.tsx`, `FlowchartArrow.tsx`, `FlowchartSummaryBar.tsx`, `FlowchartIdleTelemetry.tsx`, `FlowchartInspectionModal.tsx`, `BranchingStationBays.tsx`, `StationBayCard.tsx`, `PipelineStageNode.tsx`, `PipelineConnector.tsx` | `app/dashboard/pages/cubicles/components/` |
+| **Edit supplementary/legacy cubicle occupancy grid & legend** | `CubiclesGrid.tsx`, `CubicleCard.tsx`, `CubiclesLegend.tsx` | `app/dashboard/pages/cubicles/components/` |
+| **Edit supplementary/legacy hourly utilization heatmap & hook** | `CubicleHeatmapSection.tsx`, `HeatmapHeaderControls.tsx`, `HeatmapKpiGrid.tsx`, `HeatmapTable.tsx`, `HeatmapCell.tsx`, `HeatmapLegend.tsx`, `HeatmapDetailModal.tsx`, `useCubicleHeatmapData.ts` | `app/dashboard/pages/cubicles/components/` and `app/dashboard/pages/cubicles/hooks/useCubicleHeatmapData.ts` |
 | **Edit TypeScript models, contracts, or interfaces** | `cubicle.ts` | [cubicle.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/types/cubicle.ts) |
-| **Edit top header banner or Manila live clock** | `CubiclesHeader.tsx` | [CubiclesHeader.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubiclesHeader.tsx) |
-| **Edit top summary statistics tiles** | `CubiclesStatsGrid.tsx` | [CubiclesStatsGrid.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/components/CubiclesStatsGrid.tsx) |
-| **Edit overall page layout and composition** | `page.tsx` | [page.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/cubicles/page.tsx) |
 
 ---
 

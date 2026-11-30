@@ -506,7 +506,7 @@ export function DoctorsPanel() {
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {groupCubicles.map(cube => {
                       const assignedName = cube.doctorId ? doctorNameById.get(cube.doctorId) : null;
                       const isThisDoctor = !!selectedDoctor && cube.doctorId === selectedDoctor.id;
@@ -529,7 +529,7 @@ export function DoctorsPanel() {
                               ? `Assigned to Dr. ${assignedName}. Tap to reassign to ${selectedDoctor.full_name}.`
                               : `Unassigned. Tap to assign to ${selectedDoctor.full_name}.`
                           }
-                          className={`${doctorsPanelStyles.cubicleTileBase} ${
+                          className={`${doctorsPanelStyles.cubicleTileBase} !min-w-0 !max-w-none w-full ${
                             isThisDoctor
                               ? doctorsPanelStyles.cubicleTileThisDoctor
                               : isOtherDoctor
@@ -538,9 +538,9 @@ export function DoctorsPanel() {
                           } ${!selectedDoctor || isSaving ? doctorsPanelStyles.cubicleTileDisabled : ''}`}
                         >
                           {/* Top Header of Tile */}
-                          <div className="flex items-center justify-between w-full gap-2">
+                          <div className="flex flex-wrap items-center justify-between w-full gap-x-2 gap-y-1">
                             <span
-                              className={`px-2 py-0.5 rounded text-xs font-mono font-black whitespace-nowrap shrink-0 ${
+                              className={`px-2 py-0.5 rounded text-xs font-mono font-black max-w-full whitespace-normal break-words leading-snug ${
                                 isThisDoctor
                                   ? 'bg-blue-800 text-white'
                                   : 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'

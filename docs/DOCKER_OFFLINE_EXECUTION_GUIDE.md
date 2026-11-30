@@ -20,15 +20,21 @@ When running in offline demonstration mode, all cloud dependencies are replaced 
 |                 +--------------------+--------------------+                   |
 |                                      |                                        |
 |                       +-------------------------------+                       |
+|                       | Supabase Kong API Gateway     |                       |
+|                       | (Port 54321)                  |                       |
+|                       +---------------+---------------+                       |
+|                                       |                                       |
+|                       +-------------------------------+                       |
 |                       | supabase_db_heart-check-phc   |                       |
-|                       | Local Supabase (Port 54321)   |                       |
+|                       | Local PostgreSQL (Port 54322) |                       |
 |                       +-------------------------------+                       |
 +-------------------------------------------------------------------------------+
 ```
 
 - **Frontend Workstations:** `http://localhost:3000` (Next.js container)
 - **Analytics Engine:** `http://localhost:8000` (FastAPI container)
-- **Database, Auth & Realtime:** `http://localhost:54321` (Local Supabase container)
+- **Supabase API Gateway (Kong, Auth & Realtime):** `http://localhost:54321`
+- **Local PostgreSQL (`supabase_db_heart-check-phc`):** `postgresql://localhost:54322`
 - **Studio Admin Console:** `http://localhost:54323`
 
 ---
@@ -67,6 +73,11 @@ docker compose --env-file .env.demo up --build -d
 - `--build`: Recompiles Next.js and FastAPI images with current code.
 - `-d`: Runs containers in background detached mode.
 
+> **Important `.env.demo` vs. `docker-compose.yml` Networking & Security Notes:**
+> - **Container-to-Host Supabase URL:** Inside Docker containers (`heartcheck-frontend` and `heartcheck-python-backend`), `127.0.0.1` resolves to the container itself, not the host machine. Server-side requests inside Docker must reach Local Supabase via `http://host.docker.internal:54321` (configured via `extra_hosts: host.docker.internal:host-gateway` in `docker-compose.yml`), rather than `http://127.0.0.1:54321`. Note that client browsers running on the host or LAN still need a browser-reachable Supabase URL if connecting directly.
+> - **Same-Origin Rewrites & CSP Compliance:** Leave `NEXT_PUBLIC_API_URL` empty in `.env.demo` (point `INTERNAL_API_URL=http://python_backend:8000`) so browser analytics/export requests route through same-origin Next.js rewrites (`'self'`) and comply with Content Security Policy `connect-src`.
+> - **Required Encryption Key:** Ensure `PHONE_ENCRYPTION_SECRET` (64-character hex AES-256-GCM key) is set in `.env.demo`; patient phone number encryption (RA 10173) requires it during kiosk check-in.
+
 ### Step 2: Verify Health Status
 ```bash
 docker compose ps
@@ -86,7 +97,10 @@ Open these URLs in Google Chrome browser tabs or client devices on the local net
 | **Consultation Cubicle** | `http://localhost:3000/nurse` | `http://<LAN-IP>:3000/nurse` |
 | **Triage / Transfer Desk** | `http://localhost:3000/transfer` | `http://<LAN-IP>:3000/transfer` |
 | **Analytics Dashboard** | `http://localhost:3000/dashboard` | `http://<LAN-IP>:3000/dashboard` |
+| **Superadmin Console** | `http://localhost:3000/superadmin` | `http://<LAN-IP>:3000/superadmin` |
 | **Database Studio Console** | `http://localhost:54323` | N/A (Host only) |
+
+> **WebUSB Hardware Printer Notice (LAN HTTP vs. HTTPS):** Chromium browsers treat `http://localhost:3000` as a secure context, so WebUSB thermal printing works locally on the host laptop. However, Chromium blocks WebUSB on non-localhost plain HTTP LAN URLs (`http://<LAN-IP>:3000`). If you need WebUSB printing from a tablet or secondary device over LAN, serve the frontend over HTTPS using the Caddy gateway (`npm run dev`, see `docs/LOCAL_HTTPS_AND_DEV_TROUBLESHOOTING.md`).
 
 ### Demonstration Accounts
 

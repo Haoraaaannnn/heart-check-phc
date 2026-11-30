@@ -1,6 +1,6 @@
 # Thermal Receipt Printer Setup & Architecture Guide
 
-**Last Updated:** 2026-10-21
+**Last Updated:** 2026-11-30
 
 Comprehensive technical specification and operational instructions for configuring ESC/POS thermal receipt printers across **Heart Check PHC** workstations and touchscreen kiosks.
 
@@ -47,13 +47,16 @@ Web browsers operate inside a strict security sandbox that isolates web pages fr
 ### How It Works
 Modern Chromium browsers (Google Chrome, Microsoft Edge, Opera, Chromium kiosk builds) support the **WebUSB API** (`navigator.usb`) and **Web Serial API** (`navigator.serial`). This allows the web application to communicate directly with USB thermal receipt printers from the browser without invoking shell commands or server device nodes.
 
+In `lib/printer/webPrinter.ts`, `pairUsbPrinter()` requests device access using `THERMAL_PRINTER_USB_FILTERS` — combining USB-IF Printer Class 7 (`{ classCode: 7 }`) with **18 common thermal printer and USB-to-serial vendor IDs** (`0x0483`, `0x04b8`, `0x0519`, `0x1119`, `0x1d90`, `0x1504`, `0x0fe6`, `0x0416`, `0x0dd4`, `0x1a86`, `0x1fc9`, `0x6868`, `0x28e9`, `0x0493`, `0x0471`, `0x067b`, `0x10c4`, `0x0403`), with an automatic fallback to `{ classCode: 7 }` if a browser rejects extended vendor filters. This complies with W3C WebUSB specifications prohibiting empty filter arrays and ensures reliable pairing across both desktop Chrome and Android tablets connected via USB-C OTG adapters.
+
 ### Setup Instructions
 1. **Connect Printer:** Plug the thermal printer USB cable into the kiosk touchscreen PC, laptop, or Android tablet.
 2. **Open Browser:** Launch Google Chrome or Microsoft Edge and navigate to Heart Check PHC (`https://.../kiosk` or `/superadmin/customization`).
-3. **One-Time Pairing:**
+3. **One-Time Pairing & Diagnostics (`HardwarePrinterConfigCard.tsx`):**
    - In `/superadmin/customization`, navigate to the **Hardware Thermal Receipt Printer** card.
-   - Tap **Pair USB Printer**.
-   - A native browser modal appears displaying connected USB devices. Select your thermal printer (e.g. *POS-80*, *Epson TM-T82*, *Xprinter*, or *USB Printing Support*) and click **Connect**.
+   - Tap **Pair USB Printer** to open the native WebUSB picker (or **Pair Serial / COM Printer** for virtual COM / RS-232 thermal printers).
+   - Select your thermal printer (e.g. *POS-80*, *Epson TM-T82*, *Xprinter*, or *USB Printing Support*) and click **Connect**.
+   - Once paired, tap **Test USB Print** to verify browser-direct printing, or tap **Test Server Node (/dev/usb/lp\*)** to verify host Linux USB node printing via `/api/superadmin/test-printer`.
 4. **Automatic Detection:**
    - Once authorized, the browser origin permanently stores hardware permissions.
    - When the kiosk reloads or when the printer is unplugged and reconnected, the web application **automatically detects** the peripheral via hardware event listeners (`navigator.usb.addEventListener('connect')`).
@@ -78,41 +81,37 @@ Connecting the thermal printer directly to the hospital/clinic local area networ
      PRINTER_IP=192.168.1.200
      ```
    - **Option B (SuperAdmin Panel):** Open `/superadmin/customization`, enter the IP address in the **Network Printer IP Address** field, and tap **Save Local IP**.
-4. **Test Network Socket:**
-   - Tap **Test Network Socket (Port 9100)** to dispatch a test receipt.
-   - The backend connects directly over TCP socket port 9100 with a strict 4-second timeout and delivers the ESC/POS ticket stream.
+4. **Test Network Socket & Timeout Budgets:**
+   - Tap **Test Network Socket (Port 9100)** to dispatch a diagnostic receipt via `POST /api/superadmin/test-printer` (4,000ms socket timeout).
+   - Production kiosk ticket prints (`POST /api/print-ticket`) enforce a **1,500ms** TCP socket timeout so offline network printers never stall patient check-in, while status probes (`GET /api/print-ticket`) enforce a **2,000ms** socket timeout.
 
 ---
 
-## 4. Permanent Linux udev Rule (Eliminating `sudo chmod` Forever)
+## 4. Permanent Linux `usblp` Blacklist & udev Rule (Direct WebUSB for Localhost and Cloud/Vercel)
 
-If you are running the kiosk or server directly on Linux (e.g. Ubuntu, Debian, Raspberry Pi OS) and accessing `/dev/usb/lp*`, Linux by default assigns device nodes to `root:lp` with restrictive permissions (`0660`), causing `EACCES (Permission Denied)` unless elevated commands are executed.
+On Linux (e.g., Ubuntu, Debian, Raspberry Pi OS), two defaults interfere with Chrome WebUSB:
+1. The kernel `usblp` module automatically claims Interface 0 on USB Class 7 printers, causing `device.claimInterface(0)` to fail with `EBUSY` / `Unable to claim interface`.
+2. Raw USB device nodes default to restrictive root/group permissions, causing `Access denied` in Chromium.
 
-To make Linux automatically grant access to ANY plugged-in thermal printer permanently with **zero terminal commands** on subsequent boots, install this standard udev rule once:
+Unloading and blacklisting `usblp` alongside a permanent udev rule allows Chrome WebUSB to communicate directly with the thermal printer across both local hosts (`https://localhost`) and cloud deployments (e.g., Vercel) with zero per-boot commands.
 
-### Installation (One-Time Setup)
-1. Create a udev rule file:
-   ```bash
-   sudo nano /etc/udev/rules.d/99-thermal-printer.rules
-   ```
-2. Paste the following configuration:
-   ```udev
-   # Universal permissions for USB Thermal Receipt Printers (Class 7)
-   SUBSYSTEM=="usb", ATTRS{bInterfaceClass}=="07", MODE="0666", GROUP="lp"
-   KERNEL=="lp[0-9]*", SUBSYSTEM=="usbmisc", MODE="0666", GROUP="lp"
-   ```
-3. Reload udev rules:
-   ```bash
-   sudo udevadm control --reload-rules && sudo udevadm trigger
-   ```
+### One-Time Command (Matches `HardwarePrinterConfigCard.tsx`)
+Run this single command once in a Linux terminal (or click **Copy 1-Time Command** in `/superadmin/customization`):
 
-After completing this one-time configuration, whenever a thermal receipt printer is plugged into any USB port, Linux automatically assigns `0666` permissions. No user or script ever needs to execute `chmod` again.
+```bash
+sudo modprobe -r usblp && echo "blacklist usblp" | sudo tee /etc/modprobe.d/blacklist-usblp.conf && echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="070b", MODE="0666"' | sudo tee /etc/udev/rules.d/99-xprinter.rules && sudo udevadm control --reload-rules && sudo udevadm trigger
+```
 
-### 4.1 Linux Kernel `usblp` vs WebUSB `claimInterface`
-On Linux, when a USB thermal printer (USB Class 7) is connected, the Linux kernel module `usblp` automatically binds to Interface 0 and exposes `/dev/usb/lp*`.
-- When Chrome attempts to claim the same interface via `device.claimInterface(0)`, the Linux kernel returns `EBUSY`, which Chrome reports as `NetworkError: Unable to claim interface`.
-- **Automatic System Fallback:** The Heart Check PHC application detects this condition automatically. When `claimInterface` is claimed by the host kernel, the system seamlessly routes the ESC/POS print job through the local `/dev/usb/lp*` device node, ensuring immediate printing without error.
-- On Windows and Android, the `usblp` kernel driver does not exist; WebUSB claims the interface directly with zero conflicts.
+What this performs:
+1. Unloads `usblp` immediately (`sudo modprobe -r usblp`) and blacklists it persistently in `/etc/modprobe.d/blacklist-usblp.conf`.
+2. Installs `/etc/udev/rules.d/99-xprinter.rules` granting `MODE="0666"` access to the STMicroelectronics/Xprinter USB ID (`idVendor=="0483"`, `idProduct=="070b"` — adjust vendor/product IDs if using another model).
+3. Reloads and triggers `udevadm` so permissions apply immediately without rebooting.
+
+### 4.1 Automatic Fallback When `usblp` Remains Active on Local Linux Servers
+If `usblp` is intentionally kept loaded on a local Linux server host:
+- When Chrome attempts `device.claimInterface(0)` and encounters `WEBUSB_INTERFACE_CLAIMED_BY_KERNEL` / `Unable to claim interface`, `HardwarePrinterConfigCard.tsx` and the print pipeline automatically fall back to the local host device node (`/dev/usb/lp2`, `/dev/usb/lp0`, `/dev/usb/lp1`) via the backend.
+- Note that `/dev/usb/lp*` fallback only applies when the Next.js server runs on the same machine as the USB printer; for cloud/Vercel deployments, the `usblp` blacklist + udev rule above is required so browser WebUSB can claim the printer directly.
+- On Windows and Android, `usblp` does not exist; WebUSB claims the interface directly with zero conflicts.
 
 ---
 
@@ -168,14 +167,11 @@ In hospital outpatient departments (OPD), blocking patient intake when a physica
 - On the phone input screen (`app/kiosk/pages/sms-input/`), an advisory banner informs patients that physical printing is unavailable and encourages SMS delivery.
 - Both "Continue" and "Skip" remain fully operational.
 
-### On-Screen Fallback Card (`app/kiosk/pages/queue-print/`)
-If physical printing cannot proceed:
-1. **Diagnostic Reason Banner:** Clearly explains why physical tickets cannot be issued (e.g. Out of Paper, Paper Jam, Printer Offline, No Printer Connected).
-2. **Smartphone Photo Guidance:** Prominently prompts the patient with a camera icon to take a photo of the digital ticket card on screen.
-3. **SMS Ticket Delivery:**
-   - If the patient provided their phone number, confirms SMS delivery with a masked representation (`0917 •••• 567`) and offers a resend action.
-   - If the patient skipped phone entry, provides an on-screen input field to enter their mobile number and trigger instant SMS delivery via `/api/print-ticket/send-sms`.
-4. **Immediate Completion Controls:** Provides an "I've Saved My Ticket / Finish" button alongside an extended 25-second auto-close countdown.
+### On-Screen Fallback Modal (`app/kiosk/pages/queue-print/`)
+If neither the server printer nor client WebUSB/Web Serial can print the physical receipt, `QueuePrintContent.tsx` keeps the full digital queue ticket (service, hero queue number, EWT range, cubicle, and PHT timestamp) displayed on screen and opens **`QueuePrintNoticeModal.tsx`**:
+1. **Diagnostic Reason Callout:** Clearly displays the bilingual Filipino/English reason physical printing could not proceed (`out_of_paper`, `paper_jam`, `cover_open`, `offline`, or `not_detected`).
+2. **Smartphone Photo Guidance:** Displays a camera icon and bilingual instructions advising the patient to photograph the on-screen digital ticket after dismissing the notice modal.
+3. **10-Second Auto-Close Countdown & Notice Re-Open Link:** After the ticket loads, `QueuePrintContent.tsx` runs a **10-second auto-close countdown** back to `/kiosk/pages/kiosk-new-old-selection` and provides a button to re-open the printer notice modal if needed. (Mobile number entry for automatic SMS confirmation is already completed on the preceding SMS input screen; there is no SMS resend form rendered in the active `QueuePrintNoticeModal` path, and `QueuePrintFallbackCard.tsx` is not active in the current modal flow.)
 
 ---
 
@@ -200,7 +196,7 @@ When thermal prints appear faint or washed out, the cause is typically brief hea
 - [x] Input sanitization strips illegal ESC/POS control sequences (`sanitizeText`).
 - [x] Defensive patient verification before print generation (SEC-029).
 - [x] Hardware mutex lock (`isPrinterBusy`) serializes concurrent writes.
-- [x] Network socket timeout strictly capped at 4,000ms.
+- [x] Network socket timeouts strictly bounded: 1,500ms for kiosk ticket prints (`POST /api/print-ticket`), 2,000ms for status probes (`GET /api/print-ticket`), and 4,000ms for SuperAdmin diagnostic tests (`/api/superadmin/test-printer`).
 - [x] Host IP validation rejects malformed strings and prevents SSRF.
 - [x] Diagnostic endpoint `/api/superadmin/test-printer` guarded by `requireSuperadmin`.
 - [x] High-density thermal heating parameters configured across ESC/POS templates.

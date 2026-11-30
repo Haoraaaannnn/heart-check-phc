@@ -47,22 +47,24 @@ app/dashboard/pages/import/
 
 ## 3. "Where to Edit" Quick Reference Matrix
 
+**Last Updated:** 2026-11-30
+
 | Goal / Intended Change | Where to Edit |
-| --- | --- |
-| **Change text copy, instructions, dropzone hints, error messages, or column titles** | [importTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/constants/importTexts.ts) |
-| **Change visual styles, solid surfaces, border colors, dropzone hover highlights, or button themes** | [importStyles.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/constants/importStyles.ts) |
-| **Change accepted file extensions, maximum file size (50 MB), default service, or batch size options** | [import.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/constants/import.ts) |
-| **Change file staging, upload timeout (AbortController), or server query parameters** | [useFileImport.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/hooks/useFileImport.ts) |
-| **Change drag-and-drop dropzone layout, file input ref, or drop events** | [FileDropzone.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/FileDropzone.tsx) |
-| **Change staged files table columns, action buttons, or status badges** | [StagedFileList.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/StagedFileList.tsx) |
-| **Change inspection preview modal dialog, sample row table, or KPI cards** | [FilePreviewModal.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/FilePreviewModal.tsx) |
-| **Change ingestion completion banner, KPI counters, or navigation links** | [ImportResultsBanner.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/ImportResultsBanner.tsx) |
-| **Change format guideline descriptions, required columns, or tips** | [ImportFormatGuide.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/ImportFormatGuide.tsx) |
-| **Change target service selector, historical toggle, or batch size inputs** | [ImportOptionsBar.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/pages/import/components/ImportOptionsBar.tsx) |
-| **Change Python parsing pipeline, xlrd extraction, date heuristic, or Supabase batch insertion** | [importer.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/importer.py) |
-| **Change FastAPI endpoint `/api/import-file` routing or cache invalidation** | [main.py](file:///home/jensen/Github-Repositories/Heart_Check_PHC/python_backend/main.py) |
-| **Change sidebar navigation link, route definition, or active link matching** | [navigation.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/navigation.ts) / [DashSideNavigation.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/components/navigation/DashSideNavigation.tsx) |
-| **Change top header breadcrumb title for Import Data** | [DashboardHeader.tsx](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/components/navigation/DashboardHeader.tsx) / [dashNavTexts.ts](file:///home/jensen/Github-Repositories/Heart_Check_PHC/app/dashboard/constants/dashNavTexts.ts) |
+| :--- | :--- |
+| **Change text copy, instructions, dropzone hints, error messages, or column titles** | [importTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/constants/importTexts.ts) |
+| **Change visual styles, solid surfaces, border colors, dropzone hover highlights, or button themes** | [importStyles.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/constants/importStyles.ts) |
+| **Change accepted file extensions, maximum file size (50 MB), default service, or batch size options** | [import.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/constants/import.ts) |
+| **Change file staging, Supabase Bearer JWT auth, upload timeout (AbortController), or server query parameters** | [useFileImport.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/hooks/useFileImport.ts) |
+| **Change drag-and-drop dropzone layout, file input ref, or drop events** | [FileDropzone.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/FileDropzone.tsx) |
+| **Change staged files table columns, action buttons, or status badges** | [StagedFileList.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/StagedFileList.tsx) |
+| **Change inspection preview modal dialog, sample row table, or KPI cards** | [FilePreviewModal.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/FilePreviewModal.tsx) |
+| **Change ingestion completion banner, KPI counters, or navigation links** | [ImportResultsBanner.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/ImportResultsBanner.tsx) |
+| **Change format guideline descriptions, required columns, or tips** | [ImportFormatGuide.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/ImportFormatGuide.tsx) |
+| **Change target service selector, historical toggle, or batch size inputs** | [ImportOptionsBar.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/pages/import/components/ImportOptionsBar.tsx) |
+| **Change Python parsing pipeline, xlrd extraction, date heuristic, or Supabase batch insertion** | [importer.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/importer.py) |
+| **Change FastAPI endpoint `/api/import-file` routing or cache invalidation** | [main.py](file:///home/jensen/Github-Repositories/heart-check-phc/python_backend/main.py) |
+| **Change sidebar navigation link, route definition, or active link matching** | [navigation.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/navigation.ts) / [DashSideNavigation.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/DashSideNavigation.tsx) |
+| **Change top header breadcrumb title for Import Data** | [DashboardHeader.tsx](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/components/navigation/DashboardHeader.tsx) / [dashNavTexts.ts](file:///home/jensen/Github-Repositories/heart-check-phc/app/dashboard/constants/dashNavTexts.ts) |
 
 ---
 
@@ -72,7 +74,7 @@ app/dashboard/pages/import/
 [User Browser Drag & Drop]
            │
            ▼
-[POST /api/import-file (raw bytes)]
+[POST /api/import-file (raw bytes + Authorization: Bearer <access_token>)]
            │
            ├─► mode="inspect" ──► Parse Excel/CSV ──► Return 10-row preview & stats
            │
@@ -89,6 +91,7 @@ app/dashboard/pages/import/
 ```
 
 ### Security Compliance
+- `useFileImport.ts` retrieves the active Supabase session access token (`supabase.auth.getSession()`) and attaches `Authorization: Bearer <access_token>` to both `mode=inspect` and `mode=commit` requests to `/api/import-file` so the FastAPI backend verifies staff authentication and administrative permissions server-side.
 - Service role key usage is strictly isolated within `python_backend/importer.py` on the server and is never exposed to client-side bundles.
 - All timestamps are normalized to `Asia/Manila` and stored in UTC.
 - Research immutability is respected by default (`is_historical = true`).
